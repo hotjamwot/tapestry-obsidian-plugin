@@ -6,11 +6,17 @@ import {
 	frontmatterOf,
 	getBookFolder,
 	getBookPovs,
+	getChapterOutlineFile,
 	getHeroFile,
 	getPlotLabels,
 	getSortedChapters,
 	isChapterFile,
 } from './book';
+import {
+	findOutlineSection,
+	outlineBodyText,
+	replaceOutlineSectionBody,
+} from './outline';
 
 /** Workspace class that hides the properties block while the panel is visible. */
 const HIDE_PROPERTIES_CLASS = 'tapestry-hide-properties';
@@ -20,6 +26,20 @@ const PANEL_HIDDEN_CLASS = 'tapestry-panel-hidden';
 
 /** Keys the panel shows but never edits. Order changes only by a binder drag. */
 const READONLY_KEYS = new Set(['number', 'story-act', 'updated']);
+
+/**
+ * Bookkeeping keys. They fold into the collapsed Bookkeeping section.
+ * Writing keys stay on the surface. An unknown key stays on the surface too.
+ */
+const BOOKKEEPING_KEYS = new Set([
+	'type',
+	'universe',
+	'related',
+	'aliases',
+	'area',
+	'created',
+	'updated',
+]);
 
 /** Keys that hold a list even when the current value is empty. */
 const LIST_KEYS = new Set(['type', 'universe', 'related', 'aliases']);
@@ -130,6 +150,7 @@ export class TapestryPanel {
 	panelEl: HTMLElement | null = null;
 	lastRenderedPath: string | null = null;
 	dragOffset: { x: number; y: number } | null = null;
+	moreOpen = false;
 
 	constructor(plugin: TapestryPlugin) {
 		this.plugin = plugin;
@@ -201,7 +222,7 @@ export class TapestryPanel {
 		this.panelEl.classList.remove(PANEL_HIDDEN_CLASS);
 		containerEl.classList.add(HIDE_PROPERTIES_CLASS);
 		if (this.lastRenderedPath !== file.path) {
-			this.render(file);
+			void this.render(file);
 		}
 	}
 
@@ -250,7 +271,7 @@ export class TapestryPanel {
 		if (this.panelEl && focusEl && this.panelEl.contains(focusEl)) {
 			return;
 		}
-		this.render(active);
+		void this.render(active);
 	}
 
 	/** Writes one existing frontmatter key. The only frontmatter write in the panel. */
@@ -261,8 +282,12 @@ export class TapestryPanel {
 		});
 	}
 
-	/** Builds the header, the navigation row and one field per frontmatter key. */
-	render(file: TFile): void {
+	/**
+	 * Builds the header, the navigation row, the synopsis editor and the fields.
+	 * `number` and `story-act` show in the navigation row, not as fields.
+	 * Writing keys show as fields. Bookkeeping keys fold into one section.
+	 */
+	async render(file: TFile): Promise<void> {
 		if (!this.panelEl) {
 			return;
 		}
@@ -321,6 +346,16 @@ export class TapestryPanel {
 		const number = chapterNumberString(fm);
 		const navTitle = [number, chapterTitle(file)].filter(Boolean).join(' ');
 		navEl.createSpan({ cls: 'tapestry-panel-nav-title', text: navTitle });
+		const act = fm['story-act'];
+		if (
+			(typeof act === 'number' || typeof act === 'string') &&
+			String(act).trim() !== ''
+		) {
+			navEl.createSpan({
+				cls: 'tapestry-panel-nav-act',
+				text: `Act ${String(act)}`,
+			});
+		}
 		const nextBtn = navEl.createEl('button', {
 			cls: 'tapestry-panel-nav-btn',
 			text: '›',
@@ -335,6 +370,21 @@ export class TapestryPanel {
 
 		const bodyEl = panelEl.createDiv({ cls: 'tapestry-panel-body' });
 
+		const outlineFile = bookFolder
+			? getChapterOutlineFile(app, bookFolder)
+			: null;
+		const numberStr = chapterNumberString(fm);
+		let sectionBody: string | null = null;
+		if (outlineFile && numberStr) {
+			const content = await app.vault.read(outlineFile);
+			if (this.lastRenderedPath !== file.path) {
+				return;
+			}
+			const section = findOutlineSection(content, numberStr);
+			sectionBody = section ? outlineBodyText(section) : null;
+		}
+		this.renderSynopsis(bodyEl, outlineFile, numberStr, sectionBody);
+
 		const povListEl = bodyEl.createEl('datalist', {
 			attr: { id: 'tapestry-pov-options' },
 		});
@@ -348,9 +398,103 @@ export class TapestryPanel {
 			statusListEl.createEl('option', { attr: { value: status } });
 		}
 
-		for (const [key, value] of Object.entries(fm)) {
-			this.renderField(bodyEl, file, key, value, plotLabels[key]);
+		const entries = Object.entries(fm).filter(
+			([key]) => key !== 'number' && key !== 'story-act',
+		);
+		for (const [key, value] of entries) {
+			if (!BOOKKEEPING_KEYS.has(key)) {
+				this.renderField(bodyEl, file, key, value, plotLabels[key]);
+			}
 		}
+
+		const bookkeeping = entries.filter(([key]) => BOOKKEEPING_KEYS.has(key));
+		if (bookkeeping.length > 0) {
+			const details = bodyEl.createEl('details', { cls: 'tapestry-more' });
+			details.open = this.moreOpen;
+			details.addEventListener('toggle', () => {
+				this.moreOpen = details.open;
+			});
+			details.createEl('summary', {
+				cls: 'tapestry-more-summary',
+				text: 'Bookkeeping',
+			});
+			const moreBody = details.createDiv({ cls: 'tapestry-more-body' });
+			for (const [key, value] of bookkeeping) {
+				this.renderField(moreBody, file, key, value, plotLabels[key]);
+			}
+		}
+	}
+
+	/**
+	 * Builds the synopsis editor for this chapter.
+	 * It reads the Outline section body. It writes only that body back.
+	 * A missing section or file shows a note. It never creates a heading.
+	 * An unchanged synopsis writes nothing.
+	 */
+	renderSynopsis(
+		bodyEl: HTMLElement,
+		outlineFile: TFile | null,
+		number: string | null,
+		sectionBody: string | null,
+	): void {
+		const fieldEl = bodyEl.createDiv({ cls: 'tapestry-field' });
+		fieldEl.dataset['key'] = 'synopsis';
+		fieldEl.createEl('label', {
+			cls: 'tapestry-field-label',
+			text: 'Synopsis',
+		});
+		const note = (text: string): void => {
+			fieldEl.createDiv({ cls: 'tapestry-synopsis-note', text });
+		};
+		if (!number) {
+			note('This chapter has no number yet.');
+			return;
+		}
+		if (!outlineFile) {
+			note('No Chapter Outline file in this book folder.');
+			return;
+		}
+		if (sectionBody === null) {
+			note(`No Outline section for ${number}.`);
+			return;
+		}
+
+		const area = fieldEl.createEl('textarea', {
+			cls: 'tapestry-field-input tapestry-synopsis-input',
+			attr: { rows: '8' },
+		});
+		area.value = sectionBody;
+
+		const normalize = (text: string): string => text.replace(/\s+$/, '');
+		let saved = normalize(sectionBody);
+		let timer: number | undefined;
+		const commit = async (): Promise<void> => {
+			const value = area.value;
+			if (normalize(value) === saved) {
+				return;
+			}
+			const fresh = await this.plugin.app.vault.read(outlineFile);
+			const replaced = replaceOutlineSectionBody(fresh, number, value);
+			if (replaced === null) {
+				return;
+			}
+			saved = normalize(value);
+			await this.plugin.app.vault.modify(outlineFile, replaced);
+		};
+		area.addEventListener('input', () => {
+			if (timer !== undefined) {
+				window.clearTimeout(timer);
+			}
+			timer = window.setTimeout(() => {
+				void commit();
+			}, 600);
+		});
+		area.addEventListener('change', () => {
+			if (timer !== undefined) {
+				window.clearTimeout(timer);
+			}
+			void commit();
+		});
 	}
 
 	/** Builds one labelled field. Read-only keys get a disabled input. */

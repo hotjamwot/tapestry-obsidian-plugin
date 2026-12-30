@@ -110,3 +110,27 @@ Binder and book map styles land with their views.
 	width: 100%;
 	opacity: 0.7;
 }
+
+.tapestry-panel-nav-act {
+	flex: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+}
+
+.tapestry-synopsis-note {
+	color: var(--text-muted);
+	font-style: italic;
+}
+
+.tapestry-more-summary {
+	cursor: pointer;
+	color: var(--text-muted);
+}
+
+.tapestry-more-body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: 10px;
+}

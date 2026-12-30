@@ -8,7 +8,7 @@ Spec: `Nexus/copilot/projects/Tapestry/Tapestry - Plugin Spec.md` (Draft 0.5). T
 
 - Increment 0: done. The plugin loads. The settings tab holds the POV hex map.
 - Increment 1: done. The floating panel edits a chapter's existing frontmatter keys.
-- Increment 2 next: the synopsis editor inside the panel.
+- Increment 2: done. The panel edits the chapter's Outline synopsis section.
 - Increments 3–6 follow the spec order. Each one lands working before the next starts.
 
 ## Requirements
@@ -56,6 +56,8 @@ Settings persist to `Nexus/.obsidian/plugins/tapestry/data.json`. That file hold
 6. Use the `‹` and `›` buttons to move between chapters in story order.
 7. The properties block hides while the panel shows on a chapter. Toggle the panel off to restore it.
 8. The panel hides itself on any non-chapter file.
+9. The Synopsis box at the top edits this chapter's section body in `<Book> - Chapter Outline.md`. It never touches the heading or the `[[…]]` title line. A missing section shows a note instead.
+10. Bookkeeping keys (`type`, `universe`, `related`, `aliases`, `area`, `created`, `updated`) fold under **Bookkeeping** at the bottom. Expand that section to edit them. `number` and `story-act` show in the nav row.
 
 Lists edit one item per line. Dates use a date picker. `status` and `story-pov` offer suggestions. The panel adds no new key.
 
@@ -90,6 +92,7 @@ npm run lint
 | `src/settings.ts` | Settings shape, defaults and settings tab. |
 | `src/panel.ts` | The floating metadata panel. |
 | `src/book.ts` | Book, hero, POV and chapter-order lookups from `metadataCache`. |
+| `src/outline.ts` | Finds and rewrites one Outline section body. Pure text in, pure text out. |
 | `scripts/install-plugin.mjs` | Copies the manifest and styles into the vault plugin folder. |
 | `scripts/plugin-dir.mjs` | Resolves the vault plugin folder. Honours `TAPESTRY_PLUGIN_DIR`. |
 | `esbuild.config.mjs` | Bundles `src/main.ts` to the vault plugin folder. |

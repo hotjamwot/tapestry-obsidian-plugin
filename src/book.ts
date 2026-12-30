@@ -161,6 +161,17 @@ export function getSortedChapters(app: App, bookFolder: TFolder): TFile[] {
 		});
 }
 
+/**
+ * The Chapter Outline file of a book: `<book folder name> - Chapter Outline.md`
+ * in the book folder. Returns null when the book has no such file.
+ */
+export function getChapterOutlineFile(app: App, bookFolder: TFolder): TFile | null {
+	const file = app.vault.getAbstractFileByPath(
+		`${bookFolder.path}/${bookFolder.name} - Chapter Outline.md`,
+	);
+	return file instanceof TFile ? file : null;
+}
+
 /** A chapter title: the filename with any number prefix removed. */
 export function chapterTitle(file: TFile): string {
 	return file.basename.replace(/^\s*\d+\.\d+\s+/, '');
