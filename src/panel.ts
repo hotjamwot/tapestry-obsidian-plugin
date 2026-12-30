@@ -168,6 +168,11 @@ export class TapestryPanel {
 				this.onMetadataChanged(file);
 			}),
 		);
+		this.plugin.registerEvent(
+			this.plugin.app.vault.on('rename', () => {
+				this.refresh();
+			}),
+		);
 		this.plugin.registerDomEvent(activeWindow, 'pointermove', (evt) => {
 			if (!this.dragOffset || !this.panelEl) {
 				return;
