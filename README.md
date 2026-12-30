@@ -7,8 +7,9 @@ Spec: `Nexus/copilot/projects/Tapestry/Tapestry - Plugin Spec.md` (Draft 0.5). T
 ## Status
 
 - Increment 0: done. The plugin loads. The settings tab holds the POV hex map.
-- Increment 1 next: the floating metadata panel on a chapter file.
-- Increments 2–6 follow the spec order. Each one lands working before the next starts.
+- Increment 1: done. The floating panel edits a chapter's existing frontmatter keys.
+- Increment 2 next: the synopsis editor inside the panel.
+- Increments 3–6 follow the spec order. Each one lands working before the next starts.
 
 ## Requirements
 
@@ -45,6 +46,19 @@ TAPESTRY_PLUGIN_DIR="/path/to/Vault/.obsidian/plugins/tapestry" npm run build
 
 Settings persist to `Nexus/.obsidian/plugins/tapestry/data.json`. That file holds presentation only. Commit it in the Nexus vault repo.
 
+## Use the panel
+
+1. Open a chapter file.
+2. Run **Toggle panel** from the command palette. Obsidian lists it as **Tapestry: Toggle panel**.
+3. The panel floats over the workspace. Drag it by its header. Its position saves to `data.json`.
+4. Edit any field. The panel writes on pause and on blur, through `processFrontMatter`, one key at a time.
+5. `number`, `story-act` and `updated` show read-only. They change only by a binder drag, or not at all.
+6. Use the `‹` and `›` buttons to move between chapters in story order.
+7. The properties block hides while the panel shows on a chapter. Toggle the panel off to restore it.
+8. The panel hides itself on any non-chapter file.
+
+Lists edit one item per line. Dates use a date picker. `status` and `story-pov` offer suggestions. The panel adds no new key.
+
 ## Develop
 
 ```sh
@@ -74,6 +88,8 @@ npm run lint
 | --- | --- |
 | `src/main.ts` | Plugin lifecycle only. |
 | `src/settings.ts` | Settings shape, defaults and settings tab. |
+| `src/panel.ts` | The floating metadata panel. |
+| `src/book.ts` | Book, hero, POV and chapter-order lookups from `metadataCache`. |
 | `scripts/install-plugin.mjs` | Copies the manifest and styles into the vault plugin folder. |
 | `scripts/plugin-dir.mjs` | Resolves the vault plugin folder. Honours `TAPESTRY_PLUGIN_DIR`. |
 | `esbuild.config.mjs` | Bundles `src/main.ts` to the vault plugin folder. |

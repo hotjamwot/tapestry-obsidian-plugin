@@ -1,0 +1,167 @@
+import { App, TFile, TFolder } from 'obsidian';
+
+/** A chapter or hero frontmatter block, as read from `metadataCache`. */
+export type Frontmatter = Record<string, unknown>;
+
+/** The frontmatter of a file, or an empty record when it has none. */
+export function frontmatterOf(app: App, file: TFile): Frontmatter {
+	const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+	return fm ?? {};
+}
+
+/** A frontmatter value read as a list of strings. A bare string is a one-item list. */
+export function stringList(value: unknown): string[] | null {
+	if (Array.isArray(value)) {
+		return value.map((item) => (typeof item === 'string' ? item : String(item)));
+	}
+	if (typeof value === 'string') {
+		return [value];
+	}
+	return null;
+}
+
+/** True when the frontmatter `type` key names `target`, as a string or a list. */
+export function typeIncludes(fm: Frontmatter, target: string): boolean {
+	return stringList(fm['type'])?.includes(target) ?? false;
+}
+
+/** True when the file is a chapter file, by its `type` key alone. */
+export function isChapterFile(app: App, file: TFile): boolean {
+	return typeIncludes(frontmatterOf(app, file), 'chapter');
+}
+
+/**
+ * The book folder of a chapter file.
+ * A placed chapter sits in `<book>/Chapters/`, so the book is the grandparent.
+ * Any other chapter sits in the book folder itself.
+ */
+export function getBookFolder(file: TFile): TFolder | null {
+	const parent = file.parent;
+	if (!parent) {
+		return null;
+	}
+	if (parent.name === 'Chapters') {
+		return parent.parent;
+	}
+	return parent;
+}
+
+/**
+ * The hero of a book: a direct child of the book folder with
+ * `type: project` and `category: book`.
+ * Falls back to any direct child with `type: project`.
+ */
+export function getHeroFile(app: App, bookFolder: TFolder): TFile | null {
+	const children = bookFolder.children.filter(
+		(child): child is TFile => child instanceof TFile,
+	);
+	const heroes = children.filter((child) =>
+		typeIncludes(frontmatterOf(app, child), 'project'),
+	);
+	return (
+		heroes.find((hero) => frontmatterOf(app, hero)['category'] === 'book') ??
+		heroes[0] ??
+		null
+	);
+}
+
+/**
+ * The thread names a hero gives its `plot-a`, `plot-b` and `plot-c` keys.
+ * A missing hero value leaves the key out. The panel then shows the key.
+ */
+export function getPlotLabels(app: App, hero: TFile | null): Record<string, string> {
+	const labels: Record<string, string> = {};
+	if (!hero) {
+		return labels;
+	}
+	const fm = frontmatterOf(app, hero);
+	for (const key of ['plot-a', 'plot-b', 'plot-c']) {
+		const value = fm[key];
+		if (typeof value === 'string' && value.trim()) {
+			labels[key] = value;
+		}
+	}
+	return labels;
+}
+
+/** Every distinct `story-pov` value on chapter files in the book, sorted. */
+export function getBookPovs(app: App, bookFolder: TFolder): string[] {
+	const prefix = `${bookFolder.path}/`;
+	const povs = new Set<string>();
+	for (const file of app.vault.getMarkdownFiles()) {
+		if (!file.path.startsWith(prefix)) {
+			continue;
+		}
+		const fm = frontmatterOf(app, file);
+		if (!typeIncludes(fm, 'chapter')) {
+			continue;
+		}
+		const pov = fm['story-pov'];
+		if (typeof pov === 'string' && pov.trim()) {
+			povs.add(pov);
+		}
+	}
+	return [...povs].sort((a, b) => a.localeCompare(b));
+}
+
+/** A chapter `number` such as `"1.05"` read as `[act, sequence]`, or null. */
+export function parseChapterNumber(value: unknown): [number, number] | null {
+	if (typeof value !== 'number' && typeof value !== 'string') {
+		return null;
+	}
+	const match = /^\s*(\d+)\.(\d+)\s*$/.exec(String(value));
+	if (!match) {
+		return null;
+	}
+	return [Number(match[1]), Number(match[2])];
+}
+
+/** The `number` of a chapter as a string, or null when it has none. */
+export function chapterNumberString(fm: Frontmatter): string | null {
+	const value = fm['number'];
+	if (typeof value === 'string' && value.trim()) {
+		return value;
+	}
+	if (typeof value === 'number') {
+		return String(value);
+	}
+	return null;
+}
+
+/** The chapter files in `<book>/Chapters/` that carry a number, in story order. */
+export function getSortedChapters(app: App, bookFolder: TFolder): TFile[] {
+	const chaptersFolder = bookFolder.children.find(
+		(child): child is TFolder =>
+			child instanceof TFolder && child.name === 'Chapters',
+	);
+	if (!chaptersFolder) {
+		return [];
+	}
+	return chaptersFolder.children
+		.filter(
+			(child): child is TFile =>
+				child instanceof TFile && child.extension === 'md',
+		)
+		.filter((file) => {
+			const fm = frontmatterOf(app, file);
+			return (
+				typeIncludes(fm, 'chapter') && parseChapterNumber(fm['number']) !== null
+			);
+		})
+		.sort((a, b) => {
+			const parsedA = parseChapterNumber(frontmatterOf(app, a)['number']) ?? [0, 0];
+			const parsedB = parseChapterNumber(frontmatterOf(app, b)['number']) ?? [0, 0];
+			if (parsedA[0] !== parsedB[0]) {
+				return parsedA[0] - parsedB[0];
+			}
+			if (parsedA[1] !== parsedB[1]) {
+				return parsedA[1] - parsedB[1];
+			}
+			return a.basename.localeCompare(b.basename);
+		});
+}
+
+/** A chapter title: the filename with any number prefix removed. */
+export function chapterTitle(file: TFile): string {
+	return file.basename.replace(/^\s*\d+\.\d+\s+/, '');
+}

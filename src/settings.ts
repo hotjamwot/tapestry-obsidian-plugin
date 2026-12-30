@@ -148,7 +148,7 @@ export class TapestrySettingTab extends PluginSettingTab {
 			);
 
 		containerEl.createEl('p', {
-			text: 'Panel position and binder fold state will save here automatically. No canon lives in settings.',
+			text: 'Panel position saves here automatically when you drag the panel. Binder fold state will save here too. No canon lives in settings.',
 		});
 	}
 }

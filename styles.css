@@ -1,7 +1,8 @@
 /*
 Tapestry styles.
-Increment 0: the POV colour swatch in the settings tab.
-Panel and binder styles land with their views.
+Settings tab: the POV colour swatch.
+Panel: the floating metadata overlay and the hidden properties block.
+Binder and book map styles land with their views.
 */
 
 .tapestry-pov-swatch {
@@ -10,4 +11,102 @@ Panel and binder styles land with their views.
 	height: 14px;
 	border-radius: 3px;
 	border: 1px solid var(--background-modifier-border);
+}
+
+/* While the panel shows, the properties block hides. The panel is the only editor. */
+/* The container holds the heading, the add-property control and the block. */
+.tapestry-hide-properties .metadata-container {
+	display: none !important;
+}
+
+.tapestry-panel {
+	position: fixed;
+	width: 320px;
+	max-height: calc(100vh - 24px);
+	display: flex;
+	flex-direction: column;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	box-shadow: var(--shadow-l);
+	z-index: 1000;
+	font-size: var(--font-ui-small);
+}
+
+.tapestry-panel-hidden {
+	display: none !important;
+}
+
+.tapestry-panel-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	cursor: grab;
+	user-select: none;
+	flex: none;
+}
+
+.tapestry-panel-header:active {
+	cursor: grabbing;
+}
+
+.tapestry-panel-title {
+	flex: 1;
+	font-weight: 600;
+}
+
+.tapestry-panel-close {
+	padding: 0 6px;
+}
+
+.tapestry-panel-nav {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	flex: none;
+}
+
+.tapestry-panel-nav-btn {
+	padding: 2px 10px;
+}
+
+.tapestry-panel-nav-title {
+	flex: 1;
+	text-align: center;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tapestry-panel-body {
+	overflow-y: auto;
+	padding: 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.tapestry-field-label {
+	display: block;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	margin-bottom: 3px;
+}
+
+.tapestry-field-input {
+	width: 100%;
+}
+
+.tapestry-field textarea.tapestry-field-input {
+	resize: vertical;
+}
+
+.tapestry-field-readonly {
+	width: 100%;
+	opacity: 0.7;
 }
