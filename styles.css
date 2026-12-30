@@ -1,4 +1,13 @@
 /*
 Tapestry styles.
-Increment 0 needs no rules yet. Panel and binder styles land with their views.
+Increment 0: the POV colour swatch in the settings tab.
+Panel and binder styles land with their views.
 */
+
+.tapestry-pov-swatch {
+	display: inline-block;
+	width: 14px;
+	height: 14px;
+	border-radius: 3px;
+	border: 1px solid var(--background-modifier-border);
+}

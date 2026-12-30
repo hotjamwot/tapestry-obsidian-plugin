@@ -41,42 +41,80 @@ export class TapestrySettingTab extends PluginSettingTab {
 			.setName('POV colours')
 			.setDesc('One hex colour per story POV. Presentation only.');
 
-		for (const [name, hex] of Object.entries(settings.povColours)) {
-			new Setting(containerEl)
-				.addText((text) =>
-					text.setValue(name).onChange(async (value) => {
+		for (const [initialName, hex] of Object.entries(settings.povColours)) {
+			// Per-row mutable name. A rename updates this object and the
+			// settings map only. It never re-renders the tab, so typing
+			// keeps focus. Sibling controls read row.name at call time.
+			const row: { name: string; timer: number | undefined } = {
+				name: initialName,
+				timer: undefined,
+			};
+
+			const setting = new Setting(containerEl);
+			const swatchEl = setting.controlEl.createSpan({
+				cls: 'tapestry-pov-swatch',
+			});
+			swatchEl.style.backgroundColor = hex;
+
+			let commitName: (value: string) => Promise<void> = async () => {};
+
+			setting
+				.addText((text) => {
+					commitName = async (value: string) => {
 						const trimmed = value.trim();
-						if (
-							!trimmed ||
-							trimmed === name ||
-							settings.povColours[trimmed] !== undefined
-						) {
-							this.display();
+						if (!trimmed || trimmed === row.name) {
+							return;
+						}
+						if (settings.povColours[trimmed] !== undefined) {
+							text.setValue(row.name);
 							return;
 						}
 						const rebuilt: Record<string, string> = {};
 						for (const [key, colour] of Object.entries(
 							settings.povColours,
 						)) {
-							rebuilt[key === name ? trimmed : key] = colour;
+							rebuilt[key === row.name ? trimmed : key] = colour;
 						}
 						settings.povColours = rebuilt;
+						row.name = trimmed;
 						await this.plugin.saveSettings();
-						this.display();
-					}),
-				)
+					};
+					text.setValue(row.name).onChange((value) => {
+						if (row.timer !== undefined) {
+							window.clearTimeout(row.timer);
+						}
+						row.timer = window.setTimeout(() => {
+							void commitName(value);
+						}, 500);
+					});
+					text.inputEl.addEventListener('blur', () => {
+						if (row.timer !== undefined) {
+							window.clearTimeout(row.timer);
+						}
+						void commitName(text.getValue());
+					});
+					text.inputEl.addEventListener('keydown', (evt) => {
+						if (evt.key === 'Enter') {
+							text.inputEl.blur();
+						}
+					});
+				})
 				.addColorPicker((picker) =>
 					picker.setValue(hex).onChange(async (value) => {
-						settings.povColours[name] = value;
+						settings.povColours[row.name] = value;
+						swatchEl.style.backgroundColor = value;
 						await this.plugin.saveSettings();
 					}),
 				)
 				.addExtraButton((button) =>
 					button
 						.setIcon('trash-2')
-						.setTooltip(`Remove ${name}`)
+						.setTooltip(`Remove ${row.name}`)
 						.onClick(async () => {
-							delete settings.povColours[name];
+							if (row.timer !== undefined) {
+								window.clearTimeout(row.timer);
+							}
+							delete settings.povColours[row.name];
 							await this.plugin.saveSettings();
 							this.display();
 						}),
