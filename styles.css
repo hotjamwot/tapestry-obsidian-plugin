@@ -235,3 +235,60 @@ Binder and book map styles land with their views.
 	padding: 0 6px;
 	white-space: nowrap;
 }
+
+.tapestry-binder-row-dragging {
+	opacity: 0.45;
+}
+
+.tapestry-binder-drop-before {
+	box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+
+.tapestry-binder-group-drop {
+	background-color: var(--background-modifier-hover);
+	border-radius: 4px;
+}
+
+.tapestry-binder-cutzone {
+	margin: 14px 6px 0;
+	padding: 10px;
+	border: 1px dashed var(--background-modifier-border);
+	border-radius: 6px;
+	color: var(--text-muted);
+	text-align: center;
+}
+
+.tapestry-binder-cutzone-drop {
+	border-color: var(--text-error);
+	color: var(--text-error);
+}
+
+/* Renumber and report modals. */
+
+.tapestry-modal-list {
+	margin: 8px 0;
+	max-height: 50vh;
+	overflow-y: auto;
+}
+
+.tapestry-modal-line {
+	padding: 2px 0;
+	overflow-wrap: anywhere;
+}
+
+.tapestry-modal-buttons {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.tapestry-report-path {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.tapestry-report-text {
+	color: var(--text-muted);
+	overflow-wrap: anywhere;
+}

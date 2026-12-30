@@ -1,6 +1,7 @@
-import { ItemView, TFile, TFolder, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Notice, TFile, TFolder, type WorkspaceLeaf } from 'obsidian';
 import type TapestryPlugin from './main';
 import {
+	actOfChapter,
 	chapterNumberString,
 	chapterTitle,
 	frontmatterOf,
@@ -11,6 +12,22 @@ import {
 	isChapterFile,
 } from './book';
 import { parsePartLabels } from './outline';
+import {
+	buildCutPlan,
+	buildReorderPlan,
+	checkBook,
+	executeCutPlan,
+	executeReorderPlan,
+	scanStaleCitations,
+	type CutPlan,
+	type ReorderPlan,
+	type ScanPair,
+} from './renumber';
+import {
+	CutConfirmModal,
+	ReorderConfirmModal,
+	ReportModal,
+} from './renumber-ui';
 
 /** The binder view type, registered in `onload`. */
 export const BINDER_VIEW_TYPE = 'tapestry-binder';
@@ -31,6 +48,7 @@ export class TapestryBinderView extends ItemView {
 	bookSelectSignature = '';
 	bodyEl: HTMLElement | null = null;
 	renderTimer: number | undefined;
+	draggedPath: string | null = null;
 
 	constructor(leaf: WorkspaceLeaf, plugin: TapestryPlugin) {
 		super(leaf);
@@ -249,14 +267,43 @@ export class TapestryBinderView extends ItemView {
 				() => {
 					this.toggleAct(book.name, act);
 				},
+				act,
+				'act',
 			);
 		}
 		if (placedNoAct.length > 0) {
-			this.renderGroup(bodyEl, 'No act', placedNoAct, false, null);
+			this.renderGroup(bodyEl, 'No act', placedNoAct, false, null, null, 'noact');
 		}
 		if (unplaced.length > 0) {
-			this.renderGroup(bodyEl, 'New', unplaced, false, null);
+			this.renderGroup(bodyEl, 'New', unplaced, false, null, null, 'new');
 		}
+
+		const cutEl = bodyEl.createDiv({
+			cls: 'tapestry-binder-cutzone',
+			text: 'Cut scenes — drag a chapter here to remove it',
+		});
+		cutEl.addEventListener('dragover', (evt) => {
+			if (!this.draggedPath) {
+				return;
+			}
+			evt.preventDefault();
+			if (evt.dataTransfer) {
+				evt.dataTransfer.dropEffect = 'move';
+			}
+			cutEl.classList.add('tapestry-binder-cutzone-drop');
+		});
+		cutEl.addEventListener('dragleave', () => {
+			cutEl.classList.remove('tapestry-binder-cutzone-drop');
+		});
+		cutEl.addEventListener('drop', (evt) => {
+			if (!this.draggedPath) {
+				return;
+			}
+			evt.preventDefault();
+			cutEl.classList.remove('tapestry-binder-cutzone-drop');
+			const dragged = this.draggedPath;
+			void this.handleCutDrop(dragged);
+		});
 
 		if (scrollToActive) {
 			const activePath = app.workspace.getActiveFile()?.path;
@@ -289,8 +336,14 @@ export class TapestryBinderView extends ItemView {
 		files: TFile[],
 		folded: boolean,
 		onToggle: (() => void) | null,
+		act: number | null,
+		kind: 'act' | 'noact' | 'new',
 	): void {
 		const headerEl = parentEl.createDiv({ cls: 'tapestry-binder-group' });
+		headerEl.dataset['kind'] = kind;
+		if (act !== null) {
+			headerEl.dataset['act'] = String(act);
+		}
 		const headerRow = headerEl.createDiv({
 			cls: 'tapestry-binder-group-header',
 		});
@@ -306,12 +359,247 @@ export class TapestryBinderView extends ItemView {
 		if (onToggle) {
 			headerRow.addEventListener('click', onToggle);
 		}
+		if (kind === 'act' && act !== null) {
+			const targetAct = act;
+			headerEl.addEventListener('dragover', (evt) => {
+				if (!this.draggedPath) {
+					return;
+				}
+				evt.preventDefault();
+				if (evt.dataTransfer) {
+					evt.dataTransfer.dropEffect = 'move';
+				}
+				this.clearDragHints();
+				const rowEl = (evt.target as HTMLElement).closest<HTMLElement>(
+					'.tapestry-binder-row',
+				);
+				if (rowEl && headerEl.contains(rowEl)) {
+					rowEl.classList.add('tapestry-binder-drop-before');
+				} else {
+					headerRow.classList.add('tapestry-binder-group-drop');
+				}
+			});
+			headerEl.addEventListener('dragleave', () => {
+				this.clearDragHints();
+			});
+			headerEl.addEventListener('drop', (evt) => {
+				if (!this.draggedPath) {
+					return;
+				}
+				evt.preventDefault();
+				const dragged = this.draggedPath;
+				this.clearDragHints();
+				const rowEl = (evt.target as HTMLElement).closest<HTMLElement>(
+					'.tapestry-binder-row',
+				);
+				const targetPath =
+					rowEl && headerEl.contains(rowEl)
+						? (rowEl.dataset['path'] ?? null)
+						: null;
+				void this.handleDrop(dragged, targetAct, targetPath);
+			});
+		}
 		if (folded) {
 			return;
 		}
 		for (const file of files) {
 			this.renderRow(headerEl, file);
 		}
+	}
+
+	/** Removes every drag hint class inside the binder body. */
+	clearDragHints(): void {
+		this.bodyEl
+			?.querySelectorAll(
+				'.tapestry-binder-drop-before, .tapestry-binder-group-drop',
+			)
+			.forEach((el) => {
+				el.classList.remove(
+					'tapestry-binder-drop-before',
+					'tapestry-binder-group-drop',
+				);
+			});
+	}
+
+	/** The placed chapters of a book, grouped by act in story order. */
+	collectActGroups(book: TFolder): Map<number, TFile[]> {
+		const groups = new Map<number, TFile[]>();
+		for (const file of getSortedChapters(this.app, book)) {
+			const act = actOfChapter(frontmatterOf(this.app, file));
+			if (act === null) {
+				continue;
+			}
+			const group = groups.get(act) ?? [];
+			group.push(file);
+			groups.set(act, group);
+		}
+		return groups;
+	}
+
+	/**
+	 * Handles a drop into an act group.
+	 * Builds the full desired order, plans the renumber, and confirms.
+	 * Nothing executes before the confirm dialog.
+	 */
+	async handleDrop(
+		draggedPath: string,
+		targetAct: number,
+		targetFilePath: string | null,
+	): Promise<void> {
+		const app = this.app;
+		this.draggedPath = null;
+		if (targetFilePath === draggedPath) {
+			return;
+		}
+		const draggedFile = app.vault.getFileByPath(draggedPath);
+		const book = getBooks(app).find(
+			(candidate) => candidate.path === this.currentBookPath,
+		);
+		if (!draggedFile || !book) {
+			return;
+		}
+		const groups = this.collectActGroups(book);
+		for (const list of groups.values()) {
+			const index = list.findIndex((file) => file.path === draggedPath);
+			if (index >= 0) {
+				list.splice(index, 1);
+			}
+		}
+		const target = groups.get(targetAct) ?? [];
+		let insertAt = targetFilePath
+			? target.findIndex((file) => file.path === targetFilePath)
+			: -1;
+		if (insertAt < 0) {
+			insertAt = target.length;
+		}
+		target.splice(insertAt, 0, draggedFile);
+		groups.set(targetAct, target);
+
+		const desired: { file: TFile; act: number }[] = [];
+		for (const act of [...groups.keys()].sort((a, b) => a - b)) {
+			for (const file of groups.get(act) ?? []) {
+				desired.push({ file, act });
+			}
+		}
+		const result = await buildReorderPlan(app, book, desired);
+		if ('error' in result) {
+			new Notice(`Tapestry: ${result.error}`);
+			return;
+		}
+		const plan = result.plan;
+		if (plan.moves.length === 0 && plan.newSectionNumbers.length === 0) {
+			new Notice('Tapestry binder: no change.');
+			return;
+		}
+		new ReorderConfirmModal(app, plan, () => {
+			void this.executeReorder(book, plan);
+		}).open();
+	}
+
+	/** Executes a confirmed reorder, then scans and reports. */
+	async executeReorder(book: TFolder, plan: ReorderPlan): Promise<void> {
+		try {
+			const { scanPairs } = await executeReorderPlan(this.app, plan);
+			const exclude = new Set<string>([
+				...plan.moves.map((move) => move.newPath),
+				...plan.moves.map((move) => move.oldPath),
+			]);
+			if (plan.outlineFile) {
+				exclude.add(plan.outlineFile.path);
+			}
+			await this.finishWithReport(book, 'Reorder complete', scanPairs, exclude);
+		} catch (error) {
+			new Notice(
+				`Tapestry reorder failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+			void this.render(false);
+		}
+	}
+
+	/** Handles a drop on the cut zone. Plans, confirms, then executes. */
+	async handleCutDrop(draggedPath: string): Promise<void> {
+		const app = this.app;
+		this.draggedPath = null;
+		const file = app.vault.getFileByPath(draggedPath);
+		const book = getBooks(app).find(
+			(candidate) => candidate.path === this.currentBookPath,
+		);
+		if (!file || !book) {
+			return;
+		}
+		const result = await buildCutPlan(app, book, file);
+		if ('error' in result) {
+			new Notice(`Tapestry: ${result.error}`);
+			return;
+		}
+		const plan = result.plan;
+		new CutConfirmModal(app, plan, () => {
+			void this.executeCut(book, plan);
+		}).open();
+	}
+
+	/** Executes a confirmed cut, then scans and reports. */
+	async executeCut(book: TFolder, plan: CutPlan): Promise<void> {
+		try {
+			const { scanPairs } = await executeCutPlan(this.app, plan);
+			const exclude = new Set<string>([plan.destPath, plan.file.path]);
+			if (plan.outlineFile) {
+				exclude.add(plan.outlineFile.path);
+			}
+			await this.finishWithReport(
+				book,
+				'Cut scene complete',
+				scanPairs,
+				exclude,
+			);
+		} catch (error) {
+			new Notice(
+				`Tapestry cut failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+			void this.render(false);
+		}
+	}
+
+	/**
+	 * Runs the stale-citation scan and a read-only Check book,
+	 * then shows one combined report. Reports only. Writes nothing more.
+	 */
+	async finishWithReport(
+		book: TFolder,
+		title: string,
+		scanPairs: ScanPair[],
+		excludePaths: Set<string>,
+	): Promise<void> {
+		const report = await scanStaleCitations(
+			this.app,
+			scanPairs,
+			excludePaths,
+		);
+		const extraLines: string[] = [];
+		try {
+			const check = await checkBook(this.app, book);
+			if (check.drifts.length > 0) {
+				extraLines.push(
+					`Check book: ${check.drifts.length} drift(s) remain.`,
+					...check.drifts
+						.slice(0, 20)
+						.map(
+							(drift) =>
+								`${drift.path} [${drift.kind}] ${drift.detail}`,
+						),
+				);
+			}
+		} catch {
+			extraLines.push('Check book did not complete. Run it from the palette.');
+		}
+		new ReportModal(
+			this.app,
+			title,
+			report.entries,
+			report.total,
+			extraLines,
+		).open();
+		void this.render(false);
 	}
 
 	/** Builds one chapter row. A click opens the chapter in the current leaf. */
@@ -344,6 +632,20 @@ export class TapestryBinderView extends ItemView {
 		if (typeof status === 'string' && status.trim()) {
 			rowEl.createSpan({ cls: 'tapestry-binder-status', text: status });
 		}
+		rowEl.setAttribute('draggable', 'true');
+		rowEl.addEventListener('dragstart', (evt) => {
+			this.draggedPath = file.path;
+			rowEl.classList.add('tapestry-binder-row-dragging');
+			if (evt.dataTransfer) {
+				evt.dataTransfer.setData('text/plain', file.path);
+				evt.dataTransfer.effectAllowed = 'move';
+			}
+		});
+		rowEl.addEventListener('dragend', () => {
+			this.draggedPath = null;
+			rowEl.classList.remove('tapestry-binder-row-dragging');
+			this.clearDragHints();
+		});
 		rowEl.addEventListener('click', () => {
 			void app.workspace.getLeaf().openFile(file);
 		});

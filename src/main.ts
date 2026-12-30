@@ -1,4 +1,4 @@
-import { Plugin } from 'obsidian';
+import { Notice, Plugin } from 'obsidian';
 import {
 	DEFAULT_SETTINGS,
 	TapestrySettingTab,
@@ -6,6 +6,9 @@ import {
 } from './settings';
 import { TapestryPanel } from './panel';
 import { BINDER_VIEW_TYPE, TapestryBinderView } from './binder';
+import { getBookFolder } from './book';
+import { checkBook } from './renumber';
+import { CheckBookModal } from './renumber-ui';
 
 /**
  * Tapestry entry point.
@@ -48,6 +51,26 @@ export default class TapestryPlugin extends Plugin {
 				void this.openBinder();
 			},
 		});
+
+		this.addCommand({
+			id: 'check-book',
+			name: 'Check book',
+			callback: () => {
+				void this.checkActiveBook();
+			},
+		});
+	}
+
+	/** Runs Check book read-only on the active chapter's book, then reports. */
+	async checkActiveBook(): Promise<void> {
+		const active = this.app.workspace.getActiveFile();
+		const book = active ? getBookFolder(active) : null;
+		if (!active || !book) {
+			new Notice('Open a chapter in the book to check.');
+			return;
+		}
+		const report = await checkBook(this.app, book);
+		new CheckBookModal(this.app, report).open();
 	}
 
 	/** Opens the binder in the left sidebar, or reveals it when already open. */

@@ -202,6 +202,30 @@ export function getBooks(app: App): TFolder[] {
 	return [...byPath.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * The act of a chapter: `story-act` when present, else the act component
+ * of its `number`. Null when neither exists.
+ */
+export function actOfChapter(fm: Frontmatter): number | null {
+	const rawAct = fm['story-act'];
+	if (typeof rawAct === 'number' && Number.isFinite(rawAct)) {
+		return rawAct;
+	}
+	if (typeof rawAct === 'string' && /^\d+$/.test(rawAct.trim())) {
+		return Number(rawAct.trim());
+	}
+	return parseChapterNumber(fm['number'])?.[0] ?? null;
+}
+
+/** The `<book>/Chapters/` folder of a book, or null when it has none. */
+export function getChaptersFolder(book: TFolder): TFolder | null {
+	const folder = book.children.find(
+		(child): child is TFolder =>
+			child instanceof TFolder && child.name === 'Chapters',
+	);
+	return folder ?? null;
+}
+
 /** A chapter title: the filename with any number prefix removed. */
 export function chapterTitle(file: TFile): string {
 	return file.basename.replace(/^\s*\d+\.\d+\s+/, '');

@@ -10,6 +10,7 @@ Spec: `Nexus/copilot/projects/Tapestry/Tapestry - Plugin Spec.md` (Draft 0.5). T
 - Increment 1: done. The floating panel edits a chapter's existing frontmatter keys.
 - Increment 2: done. The panel edits the chapter's Outline synopsis section.
 - Increment 3: done. The binder lists a book's chapters by act, read-only.
+- Increment 4: done. Drag to place, reorder and cut, through the renumber path. Check book reports drift; repair lands later.
 - Increments 3–6 follow the spec order. Each one lands working before the next starts.
 
 ## Requirements
@@ -72,7 +73,15 @@ Lists edit one item per line. Dates use a date picker. `status` and `story-pov` 
 6. Click a row to open that chapter. The active chapter stays highlighted.
 7. Chapter files outside `Chapters/` list under **New** at the bottom. Create one with the chapter template. It appears there.
 
-The binder is read-only in this increment. Drag ordering lands with the renumber path.
+Drag a row onto another row or a group header to reorder or place it. Drag a row onto the **Cut scenes** zone to cut it. Every drag builds a full plan first. A confirm dialog lists every old name to new name. Nothing moves before you confirm.
+
+One move rewrites the filename, `number` and `story-act`, the Outline heading and section position, the transclusion anchor and the H1 prefix. Renames go through temporary names first. A newly placed chapter gets its number, act and a new Outline section in the same confirm.
+
+A cut moves the file to `Revision/Cut-Scenes/`. Its Outline section is appended to the cut file verbatim, then leaves the Outline. Other chapters keep their numbers.
+
+After a move, Tapestry scans the vault for the old numbers as plain text and reports every hit. It never rewrites them. Numbers repeat across books, so expect hits from other books' same-number chapters. Triage by eye.
+
+Run **Tapestry: Check book** on a chapter to compare filename, `number`, H1 and Outline against each other. It reports drift. It repairs nothing yet.
 
 ## Develop
 
@@ -106,7 +115,9 @@ npm run lint
 | `src/panel.ts` | The floating metadata panel. |
 | `src/book.ts` | Book, hero, POV and chapter-order lookups from `metadataCache`. |
 | `src/outline.ts` | Finds and rewrites one Outline section body. Pure text in, pure text out. |
-| `src/binder.ts` | The binder sidebar view: books, act groups, chapters, New staging list. |
+| `src/binder.ts` | The binder sidebar view: books, act groups, chapters, New staging list, drag and drop. |
+| `src/renumber.ts` | The renumber path: reorder and cut plans, execution, citation scan, Check book. |
+| `src/renumber-ui.ts` | Confirm, cut and report dialogs for the renumber path. |
 | `scripts/install-plugin.mjs` | Copies the manifest and styles into the vault plugin folder. |
 | `scripts/plugin-dir.mjs` | Resolves the vault plugin folder. Honours `TAPESTRY_PLUGIN_DIR`. |
 | `esbuild.config.mjs` | Bundles `src/main.ts` to the vault plugin folder. |
