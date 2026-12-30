@@ -316,6 +316,14 @@ export class TapestryPanel {
 
 		const headerEl = panelEl.createDiv({ cls: 'tapestry-panel-header' });
 		headerEl.createSpan({ cls: 'tapestry-panel-title', text: 'Tapestry' });
+		const binderBtn = headerEl.createEl('button', {
+			cls: 'tapestry-panel-binder-btn',
+			text: 'Binder',
+		});
+		binderBtn.setAttribute('aria-label', 'Open binder');
+		binderBtn.addEventListener('click', () => {
+			void this.plugin.openBinder();
+		});
 		const closeBtn = headerEl.createEl('button', {
 			cls: 'tapestry-panel-close',
 			text: '×',

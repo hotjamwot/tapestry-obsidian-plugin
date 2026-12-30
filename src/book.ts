@@ -172,6 +172,36 @@ export function getChapterOutlineFile(app: App, bookFolder: TFolder): TFile | nu
 	return file instanceof TFile ? file : null;
 }
 
+/**
+ * Every book in the vault, by its hero file.
+ * A book folder holds a direct child with `type: project` and `category: book`.
+ * Falls back to the folders that hold chapter files when no hero exists.
+ * Sorted by folder name.
+ */
+export function getBooks(app: App): TFolder[] {
+	const byPath = new Map<string, TFolder>();
+	for (const file of app.vault.getMarkdownFiles()) {
+		const fm = frontmatterOf(app, file);
+		if (typeIncludes(fm, 'project') && fm['category'] === 'book') {
+			const parent = file.parent;
+			if (parent) {
+				byPath.set(parent.path, parent);
+			}
+		}
+	}
+	if (byPath.size === 0) {
+		for (const file of app.vault.getMarkdownFiles()) {
+			if (isChapterFile(app, file)) {
+				const book = getBookFolder(file);
+				if (book) {
+					byPath.set(book.path, book);
+				}
+			}
+		}
+	}
+	return [...byPath.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** A chapter title: the filename with any number prefix removed. */
 export function chapterTitle(file: TFile): string {
 	return file.basename.replace(/^\s*\d+\.\d+\s+/, '');

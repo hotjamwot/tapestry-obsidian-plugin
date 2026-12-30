@@ -5,6 +5,7 @@ import {
 	type TapestrySettings,
 } from './settings';
 import { TapestryPanel } from './panel';
+import { BINDER_VIEW_TYPE, TapestryBinderView } from './binder';
 
 /**
  * Tapestry entry point.
@@ -27,6 +28,11 @@ export default class TapestryPlugin extends Plugin {
 		this.panel = new TapestryPanel(this);
 		this.panel.register();
 
+		this.registerView(
+			BINDER_VIEW_TYPE,
+			(leaf) => new TapestryBinderView(leaf, this),
+		);
+
 		this.addCommand({
 			id: 'toggle-panel',
 			name: 'Toggle panel',
@@ -34,6 +40,32 @@ export default class TapestryPlugin extends Plugin {
 				this.panel.toggle();
 			},
 		});
+
+		this.addCommand({
+			id: 'open-binder',
+			name: 'Open binder',
+			callback: () => {
+				void this.openBinder();
+			},
+		});
+	}
+
+	/** Opens the binder in the left sidebar, or reveals it when already open. */
+	async openBinder(): Promise<void> {
+		const { workspace } = this.app;
+		const existing = workspace.getLeavesOfType(BINDER_VIEW_TYPE)[0];
+		if (existing) {
+			void workspace.revealLeaf(existing);
+			workspace.setActiveLeaf(existing);
+			return;
+		}
+		const leaf = workspace.getLeftLeaf(false);
+		if (!leaf) {
+			return;
+		}
+		await leaf.setViewState({ type: BINDER_VIEW_TYPE, active: true });
+		void workspace.revealLeaf(leaf);
+		workspace.setActiveLeaf(leaf);
 	}
 
 	onunload() {

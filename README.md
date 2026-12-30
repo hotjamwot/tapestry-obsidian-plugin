@@ -9,6 +9,7 @@ Spec: `Nexus/copilot/projects/Tapestry/Tapestry - Plugin Spec.md` (Draft 0.5). T
 - Increment 0: done. The plugin loads. The settings tab holds the POV hex map.
 - Increment 1: done. The floating panel edits a chapter's existing frontmatter keys.
 - Increment 2: done. The panel edits the chapter's Outline synopsis section.
+- Increment 3: done. The binder lists a book's chapters by act, read-only.
 - Increments 3–6 follow the spec order. Each one lands working before the next starts.
 
 ## Requirements
@@ -61,6 +62,18 @@ Settings persist to `Nexus/.obsidian/plugins/tapestry/data.json`. That file hold
 
 Lists edit one item per line. Dates use a date picker. `status` and `story-pov` offer suggestions. The panel adds no new key.
 
+## Use the binder
+
+1. Run **Tapestry: Open binder** from the command palette, or the **Binder** button in the panel header.
+2. The binder opens in the left sidebar. Pick a book at the top. It defaults to the active chapter's book.
+3. Chapters group by act. A group label comes from the Outline's `Part N` heading when the book has one.
+4. Click a group header to fold or unfold it. Fold state saves to `data.json`.
+5. Row tint shows the POV colour from Tapestry settings. The badge shows `status`.
+6. Click a row to open that chapter. The active chapter stays highlighted.
+7. Chapter files outside `Chapters/` list under **New** at the bottom. Create one with the chapter template. It appears there.
+
+The binder is read-only in this increment. Drag ordering lands with the renumber path.
+
 ## Develop
 
 ```sh
@@ -93,6 +106,7 @@ npm run lint
 | `src/panel.ts` | The floating metadata panel. |
 | `src/book.ts` | Book, hero, POV and chapter-order lookups from `metadataCache`. |
 | `src/outline.ts` | Finds and rewrites one Outline section body. Pure text in, pure text out. |
+| `src/binder.ts` | The binder sidebar view: books, act groups, chapters, New staging list. |
 | `scripts/install-plugin.mjs` | Copies the manifest and styles into the vault plugin folder. |
 | `scripts/plugin-dir.mjs` | Resolves the vault plugin folder. Honours `TAPESTRY_PLUGIN_DIR`. |
 | `esbuild.config.mjs` | Bundles `src/main.ts` to the vault plugin folder. |

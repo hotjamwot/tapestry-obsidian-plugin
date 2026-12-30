@@ -83,6 +83,33 @@ function findInLines(lines: string[], number: string): OutlineSection | null {
 	return null;
 }
 
+/**
+ * Part labels from the Outline: act number to full heading text.
+ * Matches headings such as `Part 1 — ...` at any level.
+ */
+export function parsePartLabels(content: string): Record<number, string> {
+	const labels: Record<number, string> = {};
+	let inFence = false;
+	for (const line of content.split('\n')) {
+		if (line.trimStart().startsWith('```')) {
+			inFence = !inFence;
+			continue;
+		}
+		if (inFence) {
+			continue;
+		}
+		const heading = headingAt(line);
+		if (!heading) {
+			continue;
+		}
+		const match = /^Part\s+(\d+)\b/i.exec(heading.text);
+		if (match) {
+			labels[Number(match[1])] = heading.text;
+		}
+	}
+	return labels;
+}
+
 /** Finds the section for a chapter number in the Outline text, or null. */
 export function findOutlineSection(
 	content: string,
