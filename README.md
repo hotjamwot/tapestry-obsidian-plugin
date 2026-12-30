@@ -1,0 +1,88 @@
+# Tapestry
+
+A personal Obsidian plugin for writing novels. It replaces Scrivener for novel work only.
+
+Spec: `Nexus/copilot/projects/Tapestry/Tapestry - Plugin Spec.md` (Draft 0.5). This repo is the source. The vault copy is a build output.
+
+## Status
+
+- Increment 0: done. The plugin loads. The settings tab holds the POV hex map.
+- Increment 1 next: the floating metadata panel on a chapter file.
+- Increments 2–6 follow the spec order. Each one lands working before the next starts.
+
+## Requirements
+
+- Node.js 18 or newer. Check with `node --version`.
+- Obsidian 1.10.0 or newer, desktop only.
+
+## Build and install
+
+Run these in this repo folder.
+
+```sh
+npm i
+npm run build
+```
+
+`npm run build` bundles `src/` to `main.js` and copies `main.js`, `manifest.json` and `styles.css` into `Nexus/.obsidian/plugins/tapestry/`.
+
+That build output is the install. There is no separate installer.
+
+To point the build at another vault, set `TAPESTRY_PLUGIN_DIR` to that vault's `tapestry` plugin folder. Example:
+
+```sh
+TAPESTRY_PLUGIN_DIR="/path/to/Vault/.obsidian/plugins/tapestry" npm run build
+```
+
+## Enable and test (Increment 0)
+
+1. Open Obsidian on the Nexus vault.
+2. Turn off Safe mode if it is on. Go to **Settings → Community plugins**.
+3. Enable **Tapestry** in the installed plugins list.
+4. Go to **Settings → Tapestry**. Change a POV colour. Add a POV. Remove it again.
+5. Quit and reopen Obsidian. The colours must persist.
+6. Confirm no note changed. Check `git status` in Nexus. Only `.obsidian/plugins/tapestry/` may be new.
+
+Settings persist to `Nexus/.obsidian/plugins/tapestry/data.json`. That file holds presentation only. Commit it in the Nexus vault repo.
+
+## Develop
+
+```sh
+npm run dev
+```
+
+`npm run dev` installs `manifest.json` and `styles.css`, then watches `src/` and rebundles `main.js` into the vault plugin folder on every save.
+
+Reload the code after a rebuild. Toggle Tapestry off and on in **Settings → Community plugins**. Or restart Obsidian. A Hot Reload plugin can automate this later. Do not add one yet.
+
+## Lint
+
+```sh
+npm run lint
+```
+
+## Troubleshooting
+
+- **Tapestry is not in the plugin list.** Confirm `main.js`, `manifest.json` and `styles.css` sit directly inside `.obsidian/plugins/tapestry/`. Confirm the folder name matches the manifest `id`. Reload Obsidian.
+- **The plugin errors on enable.** Open the developer console with `Cmd+Option+I`. Read the first Tapestry error. Fix the source here. Rebuild. Never edit the built `main.js` in the vault.
+- **Settings do not persist.** Confirm `data.json` appears in `.obsidian/plugins/tapestry/` after a change. Confirm Community plugins are enabled for the vault.
+- **A rebuild does not show.** Toggle the plugin off and on again. A running plugin keeps the old code in memory.
+
+## Layout
+
+| Path | Job |
+| --- | --- |
+| `src/main.ts` | Plugin lifecycle only. |
+| `src/settings.ts` | Settings shape, defaults and settings tab. |
+| `scripts/install-plugin.mjs` | Copies the manifest and styles into the vault plugin folder. |
+| `scripts/plugin-dir.mjs` | Resolves the vault plugin folder. Honours `TAPESTRY_PLUGIN_DIR`. |
+| `esbuild.config.mjs` | Bundles `src/main.ts` to the vault plugin folder. |
+
+## Rules that matter
+
+- Write frontmatter only through `processFrontMatter`.
+- The panel adds no frontmatter key. It edits existing keys only.
+- The plugin never writes `updated`.
+- `data.json` holds presentation only. It never holds order, status or canon.
+
+The full guardrail table is spec section 7. Trust it over this summary.

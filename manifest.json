@@ -1,0 +1,9 @@
+{
+	"id": "tapestry",
+	"name": "Tapestry",
+	"version": "0.1.0",
+	"minAppVersion": "1.10.0",
+	"description": "Personal novel-writing panel, binder and book map for Obsidian.",
+	"author": "Hayden J. Weal",
+	"isDesktopOnly": true
+}
