@@ -4,7 +4,8 @@ import {
 	TapestrySettingTab,
 	type TapestrySettings,
 } from './settings';
-import { TapestryPanel } from './panel';
+import { PANEL_VIEW_TYPE, TapestryPanelView } from './panel';
+import { MAP_VIEW_TYPE, TapestryMapView } from './map';
 import { BINDER_VIEW_TYPE, TapestryBinderView } from './binder';
 import { getBookFolder } from './book';
 import { checkBook } from './renumber';
@@ -21,26 +22,29 @@ import { CheckBookModal } from './renumber-ui';
 export default class TapestryPlugin extends Plugin {
 	/** The current settings, loaded in {@link TapestryPlugin.onload}. */
 	settings!: TapestrySettings;
-	/** The floating panel, created in {@link TapestryPlugin.onload}. */
-	panel!: TapestryPanel;
 
 	async onload() {
 		await this.loadSettings();
 		this.addSettingTab(new TapestrySettingTab(this.app, this));
 
-		this.panel = new TapestryPanel(this);
-		this.panel.register();
-
+		this.registerView(PANEL_VIEW_TYPE, (leaf) => new TapestryPanelView(leaf, this));
 		this.registerView(
 			BINDER_VIEW_TYPE,
 			(leaf) => new TapestryBinderView(leaf, this),
 		);
 
+		this.registerBasesView(MAP_VIEW_TYPE, {
+			name: 'Story map',
+			icon: 'route',
+			factory: (controller, containerEl) =>
+				new TapestryMapView(controller, containerEl, this),
+		});
+
 		this.addCommand({
 			id: 'toggle-panel',
 			name: 'Toggle panel',
 			callback: () => {
-				this.panel.toggle();
+				void this.togglePanel();
 			},
 		});
 
@@ -91,9 +95,27 @@ export default class TapestryPlugin extends Plugin {
 		workspace.setActiveLeaf(leaf);
 	}
 
-	onunload() {
-		this.panel?.destroy();
+	/** Toggles the panel in the right sidebar, or reveals it when already open. */
+	async togglePanel(): Promise<void> {
+		const { workspace } = this.app;
+		const existing = workspace.getLeavesOfType(PANEL_VIEW_TYPE)[0];
+		if (existing) {
+			existing.detach();
+			return;
+		}
+		const leaf = workspace.getRightLeaf(false);
+		if (!leaf) {
+			return;
+		}
+		await leaf.setViewState({ type: PANEL_VIEW_TYPE, active: true });
+		void workspace.revealLeaf(leaf);
+		workspace.setActiveLeaf(leaf);
 	}
+
+	onunload() {
+		// Views detach themselves; no panel element to remove.
+	}
+
 
 	/**
 	 * Loads saved settings over a deep copy of the defaults.
@@ -104,7 +126,6 @@ export default class TapestryPlugin extends Plugin {
 		const defaults: TapestrySettings = {
 			povColours: { ...DEFAULT_SETTINGS.povColours },
 			defaultPovColour: DEFAULT_SETTINGS.defaultPovColour,
-			panelPosition: { ...DEFAULT_SETTINGS.panelPosition },
 			binderCollapsed: { ...DEFAULT_SETTINGS.binderCollapsed },
 		};
 		const saved = (await this.loadData()) as Partial<TapestrySettings> | null;

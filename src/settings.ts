@@ -7,8 +7,6 @@ export interface TapestrySettings {
 	povColours: Record<string, string>;
 	/** Colour for a POV with no entry in `povColours`. */
 	defaultPovColour: string;
-	/** Floating panel position, saved by the panel in a later increment. */
-	panelPosition: { x: number; y: number };
 	/** Folded act numbers per book title, saved by the binder later. */
 	binderCollapsed: Record<string, number[]>;
 }
@@ -17,7 +15,6 @@ export interface TapestrySettings {
 export const DEFAULT_SETTINGS: TapestrySettings = {
 	povColours: { Carys: '#4f83cc', Dom: '#c26b6b' },
 	defaultPovColour: '#8a8a8a',
-	panelPosition: { x: 40, y: 80 },
 	binderCollapsed: { 'Portugal Fires': [3, 4] },
 };
 
@@ -148,7 +145,7 @@ export class TapestrySettingTab extends PluginSettingTab {
 			);
 
 		containerEl.createEl('p', {
-			text: 'Panel position saves here automatically when you drag the panel. Binder fold state will save here too. No canon lives in settings.',
+			text: 'Binder fold state saves here. No canon lives in settings.',
 		});
 	}
 }

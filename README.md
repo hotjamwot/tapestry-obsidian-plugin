@@ -51,15 +51,14 @@ Settings persist to `Nexus/.obsidian/plugins/tapestry/data.json`. That file hold
 ## Use the panel
 
 1. Open a chapter file.
-2. Run **Toggle panel** from the command palette. Obsidian lists it as **Tapestry: Toggle panel**.
-3. The panel floats over the workspace. Drag it by its header. Its position saves to `data.json`.
-4. Edit any field. The panel writes on pause and on blur, through `processFrontMatter`, one key at a time.
-5. `number`, `story-act` and `updated` show read-only. They change only by a binder drag, or not at all.
-6. Use the `‹` and `›` buttons to move between chapters in story order.
-7. The properties block hides while the panel shows on a chapter. Toggle the panel off to restore it.
-8. The panel hides itself on any non-chapter file.
-9. The Synopsis box at the top edits this chapter's section body in `<Book> - Chapter Outline.md`. It never touches the heading or the `[[…]]` title line. A missing section shows a note instead.
-10. Bookkeeping keys (`type`, `universe`, `related`, `aliases`, `area`, `created`, `updated`) fold under **Bookkeeping** at the bottom. Expand that section to edit them. `number` and `story-act` show in the nav row.
+2. Run **Tapestry: Toggle panel** from the command palette. The panel opens in the right sidebar, beside the editor.
+3. Edit any field. The panel writes on pause and on blur, through `processFrontMatter`, one key at a time.
+4. `number`, `story-act` and `updated` show read-only. They change only by a binder drag, or not at all.
+5. Use the `‹` and `›` buttons to move between chapters in story order.
+6. The properties block hides while the panel shows on a chapter. Close the panel (or open a non-chapter) to restore it.
+7. The panel shows an empty state on any non-chapter file.
+8. The Synopsis box at the top edits this chapter's section body in `<Book> - Chapter Outline.md`. It never touches the heading or the `[[…]]` title line. A missing section shows a note instead.
+9. Bookkeeping keys (`type`, `universe`, `related`, `aliases`, `area`, `created`, `updated`) fold under **Bookkeeping** at the bottom. Expand that section to edit them. `number` and `story-act` show in the nav row.
 
 Lists edit one item per line. Dates use a date picker. `status` and `story-pov` offer suggestions. The panel adds no new key.
 
@@ -125,8 +124,8 @@ npm run lint
 ## Rules that matter
 
 - Write frontmatter only through `processFrontMatter`.
-- The panel adds no frontmatter key. It edits existing keys only.
-- The plugin never writes `updated`.
+- The panel adds no frontmatter key, except `story-date`, which always shows and is created on first entry. It edits existing keys only otherwise.
+- The plugin never writes `updated` unasked. Stamp it by hand in Bookkeeping when you mean it.
 - `data.json` holds presentation only. It never holds order, status or canon.
 
 The full guardrail table is spec section 7. Trust it over this summary.

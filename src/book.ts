@@ -162,14 +162,87 @@ export function getSortedChapters(app: App, bookFolder: TFolder): TFile[] {
 }
 
 /**
- * The Chapter Outline file of a book: `<book folder name> - Chapter Outline.md`
- * in the book folder. Returns null when the book has no such file.
+ * A `related` value names the hero when it is the hero's basename or path,
+ * as a bare name, a `[[wikilink]]`, or one item of a list.
  */
-export function getChapterOutlineFile(app: App, bookFolder: TFolder): TFile | null {
+function relatedNamesHero(value: unknown, hero: TFile): boolean {
+	const names = stringList(value) ?? [];
+	return names.some((name) => {
+		const cleaned = name
+			.trim()
+			.replace(/^\[\[/, '')
+			.replace(/\]\]$/, '')
+			.split('|')[0]
+			?.trim();
+		return cleaned === hero.basename || cleaned === hero.path;
+	});
+}
+
+/**
+ * A book satellite file in the book folder: the hero's basename plus a
+ * fixed suffix, e.g. `<Hero> - Chapter Outline.md`. The folder name is
+ * not the key — folders carry series prefixes (`4 - A Supermodel Slain/`)
+ * while satellites name the hero (§R2). The hero is the anchor.
+ */
+function satelliteByName(app: App, bookFolder: TFolder, suffix: string): TFile | null {
+	const hero = getHeroFile(app, bookFolder);
+	if (!hero) {
+		return null;
+	}
 	const file = app.vault.getAbstractFileByPath(
-		`${bookFolder.path}/${bookFolder.name} - Chapter Outline.md`,
+		`${bookFolder.path}/${hero.basename}${suffix}.md`,
 	);
 	return file instanceof TFile ? file : null;
+}
+
+/**
+ * The Chapter Outline file of a book.
+ *
+ * Primary, per §R2/R1: a file in the book folder named
+ * `<Hero> - Chapter Outline` whose `related` names the hero.
+ * The Outline's `type` is `story-draft` — the umbrella type for
+ * outlines, beats and working copies — so the type alone never
+ * identifies it; the name plus the `related` link do.
+ * Fallbacks, in order: any `story-draft` in the book folder whose
+ * `related` names the hero; `<Hero> - Chapter Outline.md` by name
+ * alone; `<book folder name> - Chapter Outline.md` by name alone.
+ * Returns null when the book has no such file.
+ */
+export function getChapterOutlineFile(app: App, bookFolder: TFolder): TFile | null {
+	const prefix = `${bookFolder.path}/`;
+	const candidates: TFile[] = [];
+	for (const file of app.vault.getMarkdownFiles()) {
+		if (file.path.startsWith(prefix)) {
+			candidates.push(file);
+		}
+	}
+	const hero = getHeroFile(app, bookFolder);
+	if (hero) {
+		const named = candidates.find(
+			(file) =>
+				file.basename === `${hero.basename} - Chapter Outline` &&
+				relatedNamesHero(frontmatterOf(app, file)['related'], hero),
+		);
+		if (named) {
+			return named;
+		}
+		const drafted = candidates.find(
+			(file) =>
+				typeIncludes(frontmatterOf(app, file), 'story-draft') &&
+				relatedNamesHero(frontmatterOf(app, file)['related'], hero),
+		);
+		if (drafted) {
+			return drafted;
+		}
+		const byHeroName = satelliteByName(app, bookFolder, ' - Chapter Outline');
+		if (byHeroName) {
+			return byHeroName;
+		}
+	}
+	const byFolderName = app.vault.getAbstractFileByPath(
+		`${bookFolder.path}/${bookFolder.name} - Chapter Outline.md`,
+	);
+	return byFolderName instanceof TFile ? byFolderName : null;
 }
 
 /**

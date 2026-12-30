@@ -1,4 +1,4 @@
-import { TFile } from 'obsidian';
+import { ItemView, TFile, type WorkspaceLeaf } from 'obsidian';
 import type TapestryPlugin from './main';
 import {
 	chapterNumberString,
@@ -18,18 +18,20 @@ import {
 	replaceOutlineSectionBody,
 } from './outline';
 
-/** Workspace class that hides the properties block while the panel is visible. */
+/** Workspace class that hides the properties block while the panel shows on a chapter. */
 const HIDE_PROPERTIES_CLASS = 'tapestry-hide-properties';
 
-/** Panel class that hides the panel itself. */
-const PANEL_HIDDEN_CLASS = 'tapestry-panel-hidden';
-
-/** Keys the panel shows but never edits. Order changes only by a binder drag. */
-const READONLY_KEYS = new Set(['number', 'story-act', 'updated']);
+/**
+ * Keys the panel shows but never edits. Order changes only by a binder drag.
+ * `updated` is deliberately not here: the author may stamp it by hand in
+ * Bookkeeping, but the plugin never writes it unasked (spec §7).
+ */
+const READONLY_KEYS = new Set(['number', 'story-act']);
 
 /**
  * Bookkeeping keys. They fold into the collapsed Bookkeeping section.
  * Writing keys stay on the surface. An unknown key stays on the surface too.
+ * `story-date` never sits here: it is a writing field, always shown.
  */
 const BOOKKEEPING_KEYS = new Set([
 	'type',
@@ -67,10 +69,16 @@ type FieldKind =
 	| 'text'
 	| 'object';
 
+/** Keys that are dates by key, even when their value is still empty. */
+const DATE_KEYS = new Set(['story-date', 'updated', 'created']);
+
 /** The editor a frontmatter value gets, from its key and its current shape. */
 function detectKind(key: string, value: unknown): FieldKind {
 	if (READONLY_KEYS.has(key)) {
 		return 'readonly';
+	}
+	if (DATE_KEYS.has(key) && (value === '' || value === null || value === undefined)) {
+		return 'date';
 	}
 	if (Array.isArray(value) || (value === null && LIST_KEYS.has(key))) {
 		return 'list';
@@ -137,113 +145,84 @@ function dateInputValue(value: unknown): string {
 	return '';
 }
 
+/** The panel view type, registered in `onload`. */
+export const PANEL_VIEW_TYPE = 'tapestry-panel';
+
 /**
- * The floating metadata panel. One draggable overlay over the workspace.
- *
+ * The metadata panel: a right-sidebar view, not a floating overlay.
  * It edits the existing frontmatter keys of the active chapter only.
  * It adds no key. It never writes `updated`.
  * Writes go through `processFrontMatter`, one key at a time.
+ * While it shows on a chapter, the properties block hides; closing
+ * the view (or opening a non-chapter) restores it.
  */
-export class TapestryPanel {
+export class TapestryPanelView extends ItemView {
 	plugin: TapestryPlugin;
-	enabled = false;
-	panelEl: HTMLElement | null = null;
 	lastRenderedPath: string | null = null;
-	dragOffset: { x: number; y: number } | null = null;
 	moreOpen = false;
 
-	constructor(plugin: TapestryPlugin) {
+	constructor(leaf: WorkspaceLeaf, plugin: TapestryPlugin) {
+		super(leaf);
 		this.plugin = plugin;
 	}
 
-	/** Registers the workspace, cache and drag listeners. Called once in `onload`. */
-	register(): void {
-		this.plugin.registerEvent(
-			this.plugin.app.workspace.on('file-open', () => {
-				this.refresh();
-			}),
-		);
-		this.plugin.registerEvent(
-			this.plugin.app.metadataCache.on('changed', (file) => {
-				this.onMetadataChanged(file);
-			}),
-		);
-		this.plugin.registerEvent(
-			this.plugin.app.vault.on('rename', () => {
-				this.refresh();
-			}),
-		);
-		this.plugin.registerDomEvent(activeWindow, 'pointermove', (evt) => {
-			if (!this.dragOffset || !this.panelEl) {
-				return;
-			}
-			const x = Math.max(0, evt.clientX - this.dragOffset.x);
-			const y = Math.max(0, evt.clientY - this.dragOffset.y);
-			this.panelEl.style.left = `${x}px`;
-			this.panelEl.style.top = `${y}px`;
-			this.plugin.settings.panelPosition = { x: Math.round(x), y: Math.round(y) };
-		});
-		this.plugin.registerDomEvent(activeWindow, 'pointerup', () => {
-			if (!this.dragOffset) {
-				return;
-			}
-			this.dragOffset = null;
-			void this.plugin.saveSettings();
-		});
+	getViewType(): string {
+		return PANEL_VIEW_TYPE;
 	}
 
-	/** Turns the panel on or off. Turning off restores the properties block. */
-	toggle(): void {
-		this.enabled = !this.enabled;
+	getDisplayText(): string {
+		return 'Tapestry';
+	}
+
+	getIcon(): string {
+		return 'sliders-horizontal';
+	}
+
+	async onOpen(): Promise<void> {
+		this.contentEl.addClass('tapestry-panel');
+		this.registerEvent(
+			this.app.workspace.on('file-open', () => this.refresh()),
+		);
+		this.registerEvent(
+			this.app.metadataCache.on('changed', (file) =>
+				this.onMetadataChanged(file),
+			),
+		);
+		this.registerEvent(this.app.vault.on('rename', () => this.refresh()));
 		this.refresh();
 	}
 
-	/** Removes the panel element and the workspace class. Called in `onunload`. */
-	destroy(): void {
-		this.panelEl?.remove();
-		this.panelEl = null;
-		this.plugin.app.workspace.containerEl.classList.remove(HIDE_PROPERTIES_CLASS);
+	onClose(): Promise<void> {
+		this.app.workspace.containerEl.classList.remove(HIDE_PROPERTIES_CLASS);
+		return Promise.resolve();
 	}
 
-	/**
-	 * Shows or hides the panel for the active file.
-	 * The panel shows only while a chapter file is active.
-	 * The properties block hides only while the panel shows.
-	 */
+	/** Shows the active chapter, or an empty state on any other file. */
 	refresh(): void {
-		const file = this.plugin.app.workspace.getActiveFile();
-		const visible =
-			this.enabled && file !== null && isChapterFile(this.plugin.app, file);
-		const containerEl = this.plugin.app.workspace.containerEl;
-		if (!visible || !file) {
-			this.panelEl?.classList.add(PANEL_HIDDEN_CLASS);
-			containerEl.classList.remove(HIDE_PROPERTIES_CLASS);
+		const file = this.app.workspace.getActiveFile();
+		const isChapter = file !== null && isChapterFile(this.app, file);
+		if (!isChapter) {
+			this.app.workspace.containerEl.classList.remove(HIDE_PROPERTIES_CLASS);
+			if (this.lastRenderedPath !== null) {
+				this.lastRenderedPath = null;
+				this.renderEmpty();
+			}
 			return;
 		}
-		this.ensurePanelEl();
-		if (!this.panelEl) {
-			return;
-		}
-		this.panelEl.classList.remove(PANEL_HIDDEN_CLASS);
-		containerEl.classList.add(HIDE_PROPERTIES_CLASS);
+		this.app.workspace.containerEl.classList.add(HIDE_PROPERTIES_CLASS);
 		if (this.lastRenderedPath !== file.path) {
 			void this.render(file);
 		}
 	}
 
-	/** Creates the panel element once and places it at the saved position. */
-	ensurePanelEl(): void {
-		if (this.panelEl) {
-			return;
-		}
-		const pos = this.plugin.settings.panelPosition;
-		const el = this.plugin.app.workspace.containerEl.createDiv({
-			cls: `tapestry-panel ${PANEL_HIDDEN_CLASS}`,
+	private renderEmpty(): void {
+		this.contentEl.empty();
+		this.contentEl.createDiv({
+			cls: 'tapestry-panel-empty',
+			text: 'Open a chapter to edit its Tapestry fields.',
 		});
-		el.style.left = `${pos.x}px`;
-		el.style.top = `${pos.y}px`;
-		this.panelEl = el;
 	}
+
 
 	/**
 	 * Rebuilds the panel after an external frontmatter change in the same book.
@@ -253,9 +232,6 @@ export class TapestryPanel {
 	 * The panel's own writes echo here too.
 	 */
 	onMetadataChanged(file: TFile): void {
-		if (!this.enabled) {
-			return;
-		}
 		const active = this.plugin.app.workspace.getActiveFile();
 		if (!active) {
 			return;
@@ -273,7 +249,7 @@ export class TapestryPanel {
 			return;
 		}
 		const focusEl = activeDocument.activeElement;
-		if (this.panelEl && focusEl && this.panelEl.contains(focusEl)) {
+		if (focusEl && this.contentEl.contains(focusEl)) {
 			return;
 		}
 		void this.render(active);
@@ -293,9 +269,6 @@ export class TapestryPanel {
 	 * Writing keys show as fields. Bookkeeping keys fold into one section.
 	 */
 	async render(file: TFile): Promise<void> {
-		if (!this.panelEl) {
-			return;
-		}
 		this.lastRenderedPath = file.path;
 		const app = this.plugin.app;
 		const fm = frontmatterOf(app, file);
@@ -311,7 +284,7 @@ export class TapestryPanel {
 				? chapters[index + 1]
 				: undefined;
 
-		const panelEl = this.panelEl;
+		const panelEl = this.contentEl;
 		panelEl.empty();
 
 		const headerEl = panelEl.createDiv({ cls: 'tapestry-panel-header' });
@@ -330,18 +303,7 @@ export class TapestryPanel {
 		});
 		closeBtn.setAttribute('aria-label', 'Close panel');
 		closeBtn.addEventListener('click', () => {
-			this.enabled = false;
-			this.refresh();
-		});
-		headerEl.addEventListener('pointerdown', (evt) => {
-			if ((evt.target as HTMLElement).closest('button')) {
-				return;
-			}
-			const rect = panelEl.getBoundingClientRect();
-			this.dragOffset = {
-				x: evt.clientX - rect.left,
-				y: evt.clientY - rect.top,
-			};
+			this.leaf.detach();
 		});
 
 		const navEl = panelEl.createDiv({ cls: 'tapestry-panel-nav' });
@@ -414,6 +376,12 @@ export class TapestryPanel {
 		const entries = Object.entries(fm).filter(
 			([key]) => key !== 'number' && key !== 'story-act',
 		);
+		// `story-date` always shows on a chapter, even when the key is
+		// missing. Entering a date creates it — the one key the panel may
+		// add, because §R1 makes it part of every chapter's contract.
+		if (!('story-date' in fm)) {
+			this.renderField(bodyEl, file, 'story-date', '', plotLabels['story-date']);
+		}
 		for (const [key, value] of entries) {
 			if (!BOOKKEEPING_KEYS.has(key)) {
 				this.renderField(bodyEl, file, key, value, plotLabels[key]);
@@ -474,7 +442,7 @@ export class TapestryPanel {
 
 		const area = fieldEl.createEl('textarea', {
 			cls: 'tapestry-field-input tapestry-synopsis-input',
-			attr: { rows: '8' },
+			attr: { rows: '24' },
 		});
 		area.value = sectionBody;
 

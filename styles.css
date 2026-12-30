@@ -20,21 +20,16 @@ Binder and book map styles land with their views.
 }
 
 .tapestry-panel {
-	position: fixed;
-	width: 320px;
-	max-height: calc(100vh - 24px);
+	height: 100%;
 	display: flex;
 	flex-direction: column;
-	background: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 8px;
-	box-shadow: var(--shadow-l);
-	z-index: 1000;
 	font-size: var(--font-ui-small);
 }
 
-.tapestry-panel-hidden {
-	display: none !important;
+.tapestry-panel-empty {
+	padding: 12px 10px;
+	color: var(--text-muted);
+	font-style: italic;
 }
 
 .tapestry-panel-header {
@@ -43,13 +38,8 @@ Binder and book map styles land with their views.
 	gap: 6px;
 	padding: 8px 10px;
 	border-bottom: 1px solid var(--background-modifier-border);
-	cursor: grab;
 	user-select: none;
 	flex: none;
-}
-
-.tapestry-panel-header:active {
-	cursor: grabbing;
 }
 
 .tapestry-panel-title {
@@ -196,12 +186,14 @@ Binder and book map styles land with their views.
 .tapestry-binder-row {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	padding: 4px 8px;
-	margin: 1px 2px;
+	gap: 6px;
+	padding: 2px 6px;
+	margin: 0 2px;
 	border-radius: 4px;
 	border-left: 3px solid transparent;
 	cursor: pointer;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.35;
 }
 
 .tapestry-binder-row:hover {
@@ -292,3 +284,23 @@ Binder and book map styles land with their views.
 	color: var(--text-muted);
 	overflow-wrap: anywhere;
 }
+
+/* Story map (Bases view, Increment 5a view-only). Compact rows, left-aligned acts. */
+.tapestry-map { overflow: auto; padding: 10px; font-size: var(--font-ui-small); }
+.tapestry-map-empty { color: var(--text-muted); font-style: italic; padding: 8px; }
+.tapestry-map-scroll { overflow-x: auto; }
+.tapestry-map-inner { min-width: 100%; }
+.tapestry-map-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.tapestry-map-row-act { margin-left: 0; }
+.tapestry-map-row-label { width: 160px; flex: none; color: var(--text-muted); font-size: var(--font-ui-medium); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tapestry-map-track { position: relative; flex: none; height: 44px; background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: 4px; }
+.tapestry-map-seg { position: absolute; top: 1px; bottom: 1px; border-radius: 2px; box-sizing: border-box; border: 1px solid transparent; }
+.tapestry-map-seg-draft { border-top: 2px solid var(--text-on-accent); border-bottom: 2px dashed var(--text-on-accent); }
+.tapestry-map-seg-final { border: 2px solid var(--text-normal); }
+.tapestry-map-seg-editpass { border-top: 2px dotted var(--text-normal); border-bottom: 2px dotted var(--text-normal); }
+.tapestry-map-seg-outlined { opacity: 0.45; }
+.tapestry-map-seg-nocount { background-image: repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.25) 3px, rgba(0,0,0,0.25) 4px); }
+.tapestry-map-axis { height: 18px; background: transparent; border: none; }
+.tapestry-map-tick { position: absolute; transform: translateX(-50%); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.tapestry-map-legend { margin-top: 10px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.tapestry-map-legend-item { display: inline-block; margin: 0 10px 0 2px; padding: 0 6px; border-radius: 3px; background: var(--background-secondary); }
