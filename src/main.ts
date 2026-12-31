@@ -7,10 +7,11 @@ import {
 import { PANEL_VIEW_TYPE, TapestryPanelView } from './panel';
 import { MAP_VIEW_TYPE, TapestryMapView } from './map';
 import { BINDER_VIEW_TYPE, TapestryBinderView } from './binder';
-import { getBookFolder } from './book';
-import { checkBook } from './renumber';
-import { CheckBookModal } from './renumber-ui';
+import { frontmatterOf, getBookFolder, isChapterFile } from './book';
+import { buildRepairPlan, checkBook, executeRepairPlan } from './renumber';
+import { CheckBookModal, ReportModal } from './renumber-ui';
 import { createChapterOutline } from './outline-create';
+import { chapterEditorExtension } from './chapter-editor';
 
 /**
  * Tapestry entry point.
@@ -20,6 +21,9 @@ import { createChapterOutline } from './outline-create';
  * Later increments add the binder and the book map.
  * See the spec in the Nexus vault, `copilot/projects/Tapestry/`.
  */
+/** Workspace class that applies the chapter font while a chapter is active. */
+const CHAPTER_FONT_CLASS = 'tapestry-chapter-font';
+
 export default class TapestryPlugin extends Plugin {
 	/** The current settings, loaded in {@link TapestryPlugin.onload}. */
 	settings!: TapestrySettings;
@@ -27,6 +31,12 @@ export default class TapestryPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
 		this.addSettingTab(new TapestrySettingTab(this.app, this));
+
+		this.registerEvent(
+			this.app.workspace.on('file-open', () => this.syncChapterFont()),
+		);
+		this.registerEditorExtension(chapterEditorExtension(this));
+		this.syncChapterFont();
 
 		this.registerView(PANEL_VIEW_TYPE, (leaf) => new TapestryPanelView(leaf, this));
 		this.registerView(
@@ -74,7 +84,7 @@ export default class TapestryPlugin extends Plugin {
 		});
 	}
 
-	/** Runs Check book read-only on the active chapter's book, then reports. */
+	/** Runs Check book read-only on the active chapter's book, then reports. Offers repair. */
 	async checkActiveBook(): Promise<void> {
 		const active = this.app.workspace.getActiveFile();
 		const book = active ? getBookFolder(active) : null;
@@ -83,7 +93,44 @@ export default class TapestryPlugin extends Plugin {
 			return;
 		}
 		const report = await checkBook(this.app, book);
-		new CheckBookModal(this.app, report).open();
+		if (report.drifts.length === 0) {
+			new CheckBookModal(this.app, report, null, null).open();
+			return;
+		}
+		const result = await buildRepairPlan(this.app, book);
+		if ('error' in result) {
+			new Notice(`Tapestry: ${result.error} Check book still reports drift.`);
+			new CheckBookModal(this.app, report, null, null).open();
+			return;
+		}
+		new CheckBookModal(this.app, report, result.plan, () => {
+			void this.executeRepair(book, result.plan);
+		}).open();
+	}
+
+	/** Executes a confirmed repair, then re-checks and reports what remains. */
+	async executeRepair(book: import('obsidian').TFolder, plan: import('./renumber').RepairPlan): Promise<void> {
+		try {
+			await executeRepairPlan(this.app, plan);
+		} catch (error) {
+			new Notice(
+				`Tapestry repair failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+			return;
+		}
+		const after = await checkBook(this.app, book);
+		const lines = after.drifts.map(
+			(drift) => `${drift.path} [${drift.kind}] ${drift.detail}`,
+		);
+		new ReportModal(
+			this.app,
+			'Repair complete',
+			[],
+			0,
+			lines.length > 0
+				? [`${lines.length} drift(s) remain.`, ...lines]
+				: ['No drift remains. Filename, number, H1 and Outline agree.'],
+		).open();
 	}
 
 	/** Opens the binder in the left sidebar, or reveals it when already open. */
@@ -122,7 +169,28 @@ export default class TapestryPlugin extends Plugin {
 	}
 
 	onunload() {
-		// Views detach themselves; no panel element to remove.
+		this.app.workspace.containerEl.classList.remove(CHAPTER_FONT_CLASS);
+	}
+
+	/**
+	 * Applies the chapter font while a chapter file is active.
+	 * Live Preview only (styles.css); other files keep the vault font.
+	 * Also drives the POV side line: `--tapestry-pov-line` is set from
+	 * the active chapter's `story-pov` hex, or cleared off-chapter.
+	 */
+	syncChapterFont(): void {
+		const active = this.app.workspace.getActiveFile();
+		const isChapter = active !== null && isChapterFile(this.app, active);
+		const containerEl = this.app.workspace.containerEl;
+		containerEl.classList.toggle(CHAPTER_FONT_CLASS, isChapter);
+		if (!active || !isChapter) {
+			containerEl.style.removeProperty('--tapestry-pov-line');
+			return;
+		}
+		const fm = frontmatterOf(this.app, active);
+		const pov = typeof fm['story-pov'] === 'string' ? fm['story-pov'] : '';
+		const hex = this.settings.povColours[pov] ?? this.settings.defaultPovColour;
+		containerEl.style.setProperty('--tapestry-pov-line', hex);
 	}
 
 

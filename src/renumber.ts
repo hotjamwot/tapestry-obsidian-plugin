@@ -6,8 +6,10 @@ import {
 	frontmatterOf,
 	getChapterOutlineFile,
 	getChaptersFolder,
+	getHeroFile,
 	isChapterFile,
 	parseChapterNumber,
+	relatedNamesHero,
 } from './book';
 import {
 	modeSectionLevel,
@@ -100,6 +102,39 @@ export interface CheckReport {
 	bookName: string;
 	drifts: DriftEntry[];
 	checked: number;
+}
+
+/** One chapter whose H1 number prefix repair rewrites. */
+export interface H1Fix {
+	file: TFile;
+	newPath: string;
+	number: string;
+}
+
+/** One chapter whose `number`/`story-act` repair writes from the truth. */
+export interface FrontmatterFix {
+	file: TFile;
+	newPath: string;
+	number: string;
+	act: number;
+}
+
+/**
+ * A Check book repair plan. Numbers never change under repair, so
+ * citations are untouched: filename, H1 prefix, `story-act` and the
+ * Outline are brought back in line with the existing `number`.
+ */
+export interface RepairPlan {
+	book: TFolder;
+	outlineFile: TFile;
+	moves: ReorderMove[];
+	placements: SectionPlacement[];
+	originalActByNumber: Map<string, number>;
+	newSectionNumbers: string[];
+	h1Fixes: H1Fix[];
+	frontmatterFixes: FrontmatterFix[];
+	orderChanges: boolean;
+	unrepairable: DriftEntry[];
 }
 
 function formatChapterNumber(act: number, sequence: number): string {
@@ -467,12 +502,16 @@ export async function executeCutPlan(
 }
 
 /**
- * Scans the vault for old chapter numbers as plain text.
+ * Scans for old chapter numbers as plain text, two-tier scope (§9 Q6):
+ * the book folder subtree, plus any file anywhere whose `related`
+ * links the book's hero. Numbers repeat across books, so a vault-wide
+ * scan floods the report with other books' same-number chapters.
  * Reports only. It never rewrites a hit. The moved chapters and the
  * Outline itself are excluded. They were just rewritten correctly.
  */
 export async function scanStaleCitations(
 	app: App,
+	book: TFolder,
 	pairs: ScanPair[],
 	excludePaths: Set<string>,
 ): Promise<ScanReport> {
@@ -485,9 +524,16 @@ export async function scanStaleCitations(
 		(pair) =>
 			new RegExp(`(?<![0-9.])${escapeRegExp(pair.oldNumber)}(?![0-9])`),
 	);
-	const files = [...app.vault.getMarkdownFiles()].sort((a, b) =>
-		a.path.localeCompare(b.path),
-	);
+	const hero = getHeroFile(app, book);
+	const prefix = `${book.path}/`;
+	const files = app.vault
+		.getMarkdownFiles()
+		.filter((file) => {
+			if (file.path.startsWith(prefix)) return true;
+			if (!hero) return false;
+			return relatedNamesHero(frontmatterOf(app, file)['related'], hero);
+		})
+		.sort((a, b) => a.path.localeCompare(b.path));
 	for (const file of files) {
 		if (excludePaths.has(file.path)) {
 			continue;
@@ -630,3 +676,288 @@ export async function checkBook(
 	}
 	return { bookName: book.name, drifts, checked: placed.length };
 }
+/**
+ * Builds a Check book repair plan. `number` is the truth and never
+ * changes, so no citation goes stale: the filename, the H1 prefix,
+ * `story-act`, the Outline heading, and the Outline section order are
+ * brought back in line with it. Drifts that need a human decision —
+ * a chapter with no number, a `story-act` that disagrees with the
+ * number's act, a missing H1 — are listed as unrepairable.
+ * Refuses on duplicate numbers or a taken filename. Writes nothing.
+ */
+export async function buildRepairPlan(
+	app: App,
+	book: TFolder,
+): Promise<PlanResult<RepairPlan>> {
+	const chaptersFolder = getChaptersFolder(book);
+	if (!chaptersFolder) {
+		return { error: `No Chapters folder in ${book.name}. Refusing to repair.` };
+	}
+	const outlineFile = getChapterOutlineFile(app, book);
+	if (!outlineFile) {
+		return {
+			error: `No Chapter Outline file in ${book.name}. Refusing to repair. Create one with the Create chapter outline command first.`,
+		};
+	}
+	const content = await app.vault.read(outlineFile);
+	const items = parseOutlineItems(content);
+	const sectionNumbers: string[] = [];
+	for (const item of items) {
+		if (item.kind === 'section') {
+			if (sectionNumbers.includes(item.number)) {
+				return {
+					error: `Duplicate Outline heading ${item.number}. Refusing to repair.`,
+				};
+			}
+			sectionNumbers.push(item.number);
+		}
+	}
+	const level = modeSectionLevel(content);
+	const placed = chaptersFolder.children.filter(
+		(child): child is TFile =>
+			child instanceof TFile &&
+			child.extension === 'md' &&
+			isChapterFile(app, child),
+	);
+
+	const unrepairable: DriftEntry[] = [];
+	const seenNumbers = new Map<string, string>();
+	const desired: { file: TFile; number: string; act: number }[] = [];
+	for (const file of placed) {
+		const fm = frontmatterOf(app, file);
+		const number = chapterNumberString(fm);
+		if (!number) {
+			unrepairable.push({
+				path: file.path,
+				kind: 'number',
+				detail: 'No number. Place it with the binder first.',
+			});
+			continue;
+		}
+		const parsed = parseChapterNumber(number);
+		if (!parsed) {
+			unrepairable.push({
+				path: file.path,
+				kind: 'number',
+				detail: `Number '${number}' is not act.sequence. Fix it by hand.`,
+			});
+			continue;
+		}
+		if (seenNumbers.has(number)) {
+			return {
+				error: `Duplicate number ${number} (${seenNumbers.get(number)} and ${file.basename}). Refusing to repair.`,
+			};
+		}
+		seenNumbers.set(number, file.basename);
+		const act = parsed[0];
+		const statedAct = actOfChapter(fm);
+		if (statedAct !== null && statedAct !== act) {
+			unrepairable.push({
+				path: file.path,
+				kind: 'act',
+				detail: `story-act is ${statedAct}; number act is ${act}. Repair follows number; fix the mismatch by hand if number is wrong.`,
+			});
+		}
+		desired.push({ file, number, act });
+	}
+	desired.sort((a, b) => {
+		const pa = parseChapterNumber(a.number) ?? [0, 0];
+		const pb = parseChapterNumber(b.number) ?? [0, 0];
+		return pa[0] - pb[0] || pa[1] - pb[1];
+	});
+	return buildRepairPlanRest(app, book, {
+		chaptersFolder, outlineFile, sectionNumbers, level, desired, unrepairable,
+	});
+}
+
+
+interface RepairContext {
+	chaptersFolder: TFolder;
+	outlineFile: TFile;
+	sectionNumbers: string[];
+	level: number;
+	desired: { file: TFile; number: string; act: number }[];
+	unrepairable: DriftEntry[];
+}
+
+async function buildRepairPlanRest(
+	app: App,
+	book: TFolder,
+	ctx: RepairContext,
+): Promise<PlanResult<RepairPlan>> {
+	const { chaptersFolder, outlineFile, sectionNumbers, level, desired, unrepairable } = ctx;
+	const moves: ReorderMove[] = [];
+	const placements: SectionPlacement[] = [];
+	const originalActByNumber = new Map<string, number>();
+	const newSectionNumbers: string[] = [];
+	const h1Fixes: H1Fix[] = [];
+	const frontmatterFixes: FrontmatterFix[] = [];
+	const finalPaths = new Set<string>();
+	const desiredPaths = new Set(desired.map((entry) => entry.file.path));
+
+	for (const entry of desired) {
+		const { file, number, act } = entry;
+		const fm = frontmatterOf(app, file);
+		const statedAct = actOfChapter(fm);
+		const newBasename = `${number} ${chapterTitle(file)}`;
+		const newPath = `${chaptersFolder.path}/${newBasename}.md`;
+		if (finalPaths.has(newPath)) {
+			return { error: `Duplicate filename in plan: ${newBasename}.md.` };
+		}
+		finalPaths.add(newPath);
+		const occupant = app.vault.getAbstractFileByPath(newPath);
+		if (occupant instanceof TFile && !desiredPaths.has(occupant.path)) {
+			return { error: `Filename taken: ${newBasename}.md. Refusing to repair.` };
+		}
+		if (sectionNumbers.includes(number)) {
+			originalActByNumber.set(number, act);
+			placements.push({ oldNumber: number, newNumber: number, act });
+		} else {
+			newSectionNumbers.push(number);
+			placements.push({
+				oldNumber: null,
+				newNumber: number,
+				act,
+				newBlockLines: [`${'#'.repeat(level)} ${number}`, `[[${newBasename}]]`, ''],
+			});
+		}
+		if (newPath !== file.path || statedAct !== act) {
+			moves.push({
+				file,
+				oldNumber: number,
+				newNumber: number,
+				oldAct: statedAct,
+				newAct: act,
+				oldBasename: file.basename,
+				newBasename,
+				oldPath: file.path,
+				newPath,
+			});
+		}
+		if (statedAct !== act) {
+			frontmatterFixes.push({ file, newPath, number, act });
+		}
+		const body = await app.vault.read(file);
+		const h1 = body.split('\n').find((line) => /^#\s+\S/.test(line));
+		if (!h1) {
+			unrepairable.push({
+				path: file.path,
+				kind: 'h1',
+				detail: 'No H1 in the chapter. Repair never invents one.',
+			});
+		} else if (
+			!/^#\s+\d+\.\d+(\s+|$)/.test(h1) ||
+			(!h1.startsWith(`# ${number} `) && h1.trim() !== `# ${number}`)
+		) {
+			h1Fixes.push({ file, newPath, number });
+		}
+	}
+
+	const desiredNumbers = new Set(desired.map((entry) => entry.number));
+	const orphans = sectionNumbers
+		.filter((number) => !desiredNumbers.has(number))
+		.sort((a, b) => {
+			const pa = parseChapterNumber(a) ?? [0, 0];
+			const pb = parseChapterNumber(b) ?? [0, 0];
+			return pa[0] - pb[0] || pa[1] - pb[1];
+		});
+	for (const number of orphans) {
+		const act = parseChapterNumber(number)?.[0] ?? 0;
+		originalActByNumber.set(number, act);
+		placements.push({ oldNumber: number, newNumber: number, act });
+	}
+	placements.sort((a, b) => a.act - b.act);
+
+	const expectedOrder = desired.map((entry) => entry.number);
+	const actualOrder = sectionNumbers.filter((number) => desiredNumbers.has(number));
+	const orderChanges = actualOrder.join(',') !== expectedOrder.join(',');
+
+	return {
+		plan: {
+			book,
+			outlineFile,
+			moves,
+			placements,
+			originalActByNumber,
+			newSectionNumbers,
+			h1Fixes,
+			frontmatterFixes,
+			orderChanges,
+			unrepairable,
+		},
+	};
+}
+
+
+/**
+ * Executes a confirmed repair plan. Order of operations mirrors the
+ * renumber path: two-phase renames first, then the Outline rebuild
+ * (so repaired wikilinks travel), then `story-act`, then H1 prefixes.
+ * Numbers never change, so no citation scan is needed.
+ */
+export async function executeRepairPlan(
+	app: App,
+	plan: RepairPlan,
+): Promise<void> {
+	const renames = plan.moves.filter((move) => move.newPath !== move.oldPath);
+	const tempByOldPath = new Map<string, string>();
+	let counter = 0;
+	for (const move of renames) {
+		const folder = move.newPath.slice(0, move.newPath.lastIndexOf('/'));
+		let tempPath = `${folder}/.tapestry-tmp-${counter}.md`;
+		while (app.vault.getAbstractFileByPath(tempPath)) {
+			counter += 1;
+			tempPath = `${folder}/.tapestry-tmp-${counter}.md`;
+		}
+		counter += 1;
+		await app.fileManager.renameFile(move.file, tempPath);
+		tempByOldPath.set(move.oldPath, tempPath);
+	}
+	for (const move of renames) {
+		const tempPath = tempByOldPath.get(move.oldPath);
+		const tempFile = tempPath ? app.vault.getFileByPath(tempPath) : null;
+		if (!tempFile) {
+			throw new Error(`Temporary rename missing for ${move.oldBasename}.`);
+		}
+		await app.fileManager.renameFile(tempFile, move.newPath);
+	}
+
+	const fresh = await app.vault.read(plan.outlineFile);
+	const rebuilt = rebuildOutline(fresh, plan.placements, plan.originalActByNumber);
+	if (rebuilt === null) {
+		throw new Error(
+			'Outline rebuild failed during repair. Files were renamed. Run Check book before writing more.',
+		);
+	}
+	if (rebuilt !== fresh) {
+		await app.vault.modify(plan.outlineFile, rebuilt);
+	}
+
+	for (const fix of plan.frontmatterFixes) {
+		const file = app.vault.getFileByPath(fix.newPath) ?? fix.file;
+		await app.fileManager.processFrontMatter(file, (fm) => {
+			const record = fm as Record<string, unknown>;
+			record['story-act'] = fix.act;
+		});
+	}
+
+	for (const fix of plan.h1Fixes) {
+		const file = app.vault.getFileByPath(fix.newPath) ?? fix.file;
+		const body = await app.vault.read(file);
+		const lines = body.split('\n');
+		const h1Index = lines.findIndex((line) => /^#\s+\S/.test(line));
+		if (h1Index < 0) continue;
+		const h1 = lines[h1Index] ?? '';
+		if (/^#\s+\d+\.\d+(\s+|$)/.test(h1)) {
+			lines[h1Index] = h1.replace(/^#\s+\d+\.\d+/, `# ${fix.number}`);
+		} else {
+			// No prefix yet: insert it after `# `, keeping the title.
+			lines[h1Index] = h1.replace(/^#\s+/, `# ${fix.number} `);
+		}
+		const next = lines.join('\n');
+		if (next !== body) {
+			await app.vault.modify(file, next);
+		}
+	}
+}
+

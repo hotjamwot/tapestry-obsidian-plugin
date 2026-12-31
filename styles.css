@@ -13,6 +13,27 @@ Binder and book map styles land with their views.
 	border: 1px solid var(--background-modifier-border);
 }
 
+/* Chapter font: Palatino in Live Preview while a chapter is active.
+   Scoped to the editor content so UI chrome keeps the vault font. */
+.tapestry-chapter-font .markdown-source-view.mod-cm6 .cm-content,
+.tapestry-chapter-font .markdown-source-view.mod-cm6 .cm-line {
+	font-family: Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+	font-size: 1.125em;
+}
+/* Chapters: no line numbers, whatever the vault default is. */
+.tapestry-chapter-font .markdown-source-view.mod-cm6 .cm-scroller {
+	counter-reset: none;
+}
+.tapestry-chapter-font .markdown-source-view.mod-cm6 .cm-lineNumbers {
+	display: none !important;
+}
+/* POV side line: a soft coloured edge down the editor's left side,
+   coloured from the active chapter's `story-pov` (main.ts sets
+   --tapestry-pov-line). Presentation only; no file is touched. */
+.tapestry-chapter-font .markdown-source-view.mod-cm6 {
+	box-shadow: inset 4px 0 0 var(--tapestry-pov-line, transparent);
+}
+
 /* While the panel shows, the properties block hides. The panel is the only editor. */
 /* The container holds the heading, the add-property control and the block. */
 .tapestry-hide-properties .metadata-container {

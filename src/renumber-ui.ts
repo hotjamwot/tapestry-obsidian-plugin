@@ -3,6 +3,7 @@ import type {
 	CheckReport,
 	CitationHit,
 	CutPlan,
+	RepairPlan,
 	ReorderPlan,
 } from './renumber';
 
@@ -167,13 +168,22 @@ export class ReportModal extends Modal {
 	}
 }
 
-/** Check book dialog. Read-only report. Repair arrives in a later increment. */
+/** Check book dialog. Reports drift; offers repair when a plan exists. */
 export class CheckBookModal extends Modal {
 	report: CheckReport;
+	plan: RepairPlan | null;
+	onRepair: (() => void) | null;
 
-	constructor(app: App, report: CheckReport) {
+	constructor(
+		app: App,
+		report: CheckReport,
+		plan: RepairPlan | null,
+		onRepair: (() => void) | null,
+	) {
 		super(app);
 		this.report = report;
+		this.plan = plan;
+		this.onRepair = onRepair;
 	}
 
 	onOpen(): void {
@@ -185,8 +195,25 @@ export class CheckBookModal extends Modal {
 			});
 		} else {
 			contentEl.createEl('p', {
-				text: `${this.report.drifts.length} drift(s) across ${this.report.checked} chapter(s). Nothing was repaired.`,
+				text: `${this.report.drifts.length} drift(s) across ${this.report.checked} chapter(s).`,
 			});
+			if (this.plan) {
+				const plan = this.plan;
+				const parts: string[] = [];
+				if (plan.moves.length > 0) parts.push(`${plan.moves.length} rename(s) to match number`);
+				if (plan.frontmatterFixes.length > 0) parts.push(`${plan.frontmatterFixes.length} story-act fix(es)`);
+				if (plan.h1Fixes.length > 0) parts.push(`${plan.h1Fixes.length} H1 prefix fix(es)`);
+				if (plan.newSectionNumbers.length > 0) parts.push(`${plan.newSectionNumbers.length} new Outline section(s)`);
+				if (plan.orderChanges) parts.push('Outline section order');
+				contentEl.createEl('p', {
+					text: `Repair follows number. Numbers never change, so citations stay valid. ${parts.join('; ') || 'No changes planned'}.`,
+				});
+				if (plan.unrepairable.length > 0) {
+					contentEl.createEl('p', {
+						text: `${plan.unrepairable.length} drift(s) need a hand decision and will remain after repair.`,
+					});
+				}
+			}
 			const listEl = contentEl.createDiv({ cls: 'tapestry-modal-list' });
 			for (const drift of this.report.drifts) {
 				listEl.createDiv({
@@ -202,6 +229,14 @@ export class CheckBookModal extends Modal {
 				this.close();
 			},
 		);
+		if (this.plan && this.onRepair && this.report.drifts.length > 0) {
+			btnRow
+				.createEl('button', { cls: 'mod-cta', text: 'Repair book' })
+				.addEventListener('click', () => {
+					this.close();
+					this.onRepair?.();
+				});
+		}
 	}
 
 	onClose(): void {

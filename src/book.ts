@@ -165,7 +165,7 @@ export function getSortedChapters(app: App, bookFolder: TFolder): TFile[] {
  * A `related` value names the hero when it is the hero's basename or path,
  * as a bare name, a `[[wikilink]]`, or one item of a list.
  */
-function relatedNamesHero(value: unknown, hero: TFile): boolean {
+export function relatedNamesHero(value: unknown, hero: TFile): boolean {
 	const names = stringList(value) ?? [];
 	return names.some((name) => {
 		const cleaned = name

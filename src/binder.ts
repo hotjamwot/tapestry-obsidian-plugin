@@ -572,6 +572,7 @@ export class TapestryBinderView extends ItemView {
 	): Promise<void> {
 		const report = await scanStaleCitations(
 			this.app,
+			book,
 			scanPairs,
 			excludePaths,
 		);
