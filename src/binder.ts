@@ -49,6 +49,8 @@ export class TapestryBinderView extends ItemView {
 	bodyEl: HTMLElement | null = null;
 	renderTimer: number | undefined;
 	draggedPath: string | null = null;
+	/** Row signature of the last render; prose saves must not rebuild the binder. */
+	lastSignature = '';
 
 	constructor(leaf: WorkspaceLeaf, plugin: TapestryPlugin) {
 		super(leaf);
@@ -130,14 +132,47 @@ export class TapestryBinderView extends ItemView {
 		}
 	}
 
-	/** Debounced re-render for data changes. File-open renders stay immediate. */
+	/**
+	 * Debounced re-render for data changes. File-open renders stay immediate.
+	 * Typing prose fires metadataCache on every autosave; re-rendering the
+	 * whole binder then flickers the sidebar. Guard on a signature of
+	 * exactly what the rows display (path, number, act, POV, status):
+	 * unchanged signature means the rebuild would draw the same thing.
+	 */
 	scheduleRender(): void {
 		if (this.renderTimer !== undefined) {
 			window.clearTimeout(this.renderTimer);
 		}
 		this.renderTimer = window.setTimeout(() => {
+			if (this.binderSignature() === this.lastSignature) {
+				return;
+			}
 			void this.render(false);
 		}, 120);
+	}
+
+	/** What the binder rows display for the current book, as one string. */
+	private binderSignature(): string {
+		const app = this.app;
+		const books = getBooks(app);
+		const book =
+			books.find((candidate) => candidate.path === this.currentBookPath) ??
+			books[0];
+		if (!book) return '';
+		let signature = book.path;
+		for (const file of app.vault.getMarkdownFiles()) {
+			const fm = frontmatterOf(app, file);
+			if (!isChapterFile(app, file)) continue;
+			if (!file.path.startsWith(`${book.path}/`)) continue;
+			const part = (key: string): string => {
+				const value = fm[key];
+				return typeof value === 'string' || typeof value === 'number'
+					? String(value)
+					: '';
+			};
+			signature += `|${file.path}:${part('number')}:${part('story-act')}:${part('story-pov')}:${part('status')}`;
+		}
+		return signature;
 	}
 
 	/** Rebuilds the selector options only when the book list itself changed. */
@@ -166,6 +201,7 @@ export class TapestryBinderView extends ItemView {
 		if (!this.bodyEl) {
 			return;
 		}
+		this.lastSignature = this.binderSignature();
 		const app = this.app;
 		const books = getBooks(app);
 		this.syncBookSelect(books);

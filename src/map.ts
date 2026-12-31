@@ -41,20 +41,28 @@ export function countWords(text: string): number {
 	return body.split(/\s+/).filter((word) => word.length > 0).length;
 }
 
+/**
+ * Status as opacity only (ruled 2026-12-31): outlined 50%, draft and
+ * edit pass 80%, final 100%. No borders — the strip carries POV, the
+ * fade carries status, and nothing else competes.
+ */
 function statusCueClass(status: string): string {
 	const value = status.toLowerCase();
-	if (value.includes('outline')) return ' tapestry-map-seg-outlined';
-	if (value.includes('edit')) return ' tapestry-map-seg-editpass';
-	if (value.includes('final')) return ' tapestry-map-seg-final';
-	if (value.includes('draft')) return ' tapestry-map-seg-draft';
-	return '';
+	if (value.includes('outline')) return ' tapestry-map-status-outlined';
+	if (value.includes('final')) return ' tapestry-map-status-final';
+	return ' tapestry-map-status-draft';
 }
 
 /**
  * The story map: a Bases view over a book's placed chapters.
- * One row per act, left-aligned, scaled so the longest act spans
- * the full track width. Click opens the chapter (5b); the active
- * chapter is highlighted.
+ * Wrapped KOReader-style strip: chapters flow in book order, cut
+ * at row boundaries, packing several to a row. Scale is chosen
+ * from the pane so the whole book fills the available height in a
+ * handful of rows. Every chapter bar is the same height. Acts are
+ * marked in-flow by an act pill before the act's first chapter
+ * (no act rows, no boundary line). POV is a tinted fill with a
+ * solid strip on top; status is opacity. Re-measures on resize.
+ * Click opens the chapter; the active chapter is highlighted.
  */
 export class TapestryMapView extends BasesView {
 	type = MAP_VIEW_TYPE;
@@ -63,6 +71,7 @@ export class TapestryMapView extends BasesView {
 	wordCache = new Map<string, { mtime: number; words: number }>();
 	generation = 0;
 	lastWidth = 0;
+	lastHeight = 0;
 	resizeTimer: number | undefined;
 
 	constructor(controller: QueryController, containerEl: HTMLElement, plugin: TapestryPlugin) {
@@ -74,7 +83,13 @@ export class TapestryMapView extends BasesView {
 		// otherwise the track keeps the old, wider pane's width.
 		const observer = new ResizeObserver((entries) => {
 			const width = entries[0]?.contentRect.width ?? 0;
-			if (width === 0 || Math.abs(width - this.lastWidth) < 8) return;
+			const height = entries[0]?.contentRect.height ?? 0;
+			if (
+				width === 0 ||
+				(Math.abs(width - this.lastWidth) < 8 &&
+					Math.abs(height - this.lastHeight) < 8)
+			)
+				return;
 			if (this.resizeTimer !== undefined) window.clearTimeout(this.resizeTimer);
 			this.resizeTimer = window.setTimeout(() => {
 				this.generation += 1;
@@ -174,24 +189,32 @@ export class TapestryMapView extends BasesView {
 
 		const totalWords = chapters.reduce((sum, c) => sum + c.words, 0);
 		const settings = this.plugin.settings;
-		// Scale to the LONGEST act, not the whole book: the longest act
-		// spans 100% of the track and every other act compares against
-		// it. Track width is the current pane width (label + gaps
-		// subtracted, re-measured on resize), so the map fits a normal
-		// file pane with both sidebars open.
-		const actWords = new Map<number, number>();
-		for (const c of chapters) actWords.set(c.act, (actWords.get(c.act) ?? 0) + c.words);
-		const longestActWords = Math.max(0, ...actWords.values());
+		// Scale to the PANE, not the longest chapter (revised after
+		// the one-chapter-per-row test): choose words-per-row so the
+		// whole book fills the available height in a small number of
+		// rows at a comfortable block height. Chapters then pack
+		// several to a row and run on from each other, KOReader-style.
+		// Every row is finally justified to the full inner width
+		// (growth clamped), so the right margin stays clean instead
+		// of jagged. The last row keeps natural widths.
 		const paneWidth = root.clientWidth || 900;
+		const paneHeight = root.clientHeight || 600;
 		this.lastWidth = paneWidth;
-		const trackWidth =
-			longestActWords > 0
-				? Math.max(paneWidth - 180, 240)
-				: chapters.length * 24;
-		const widthFor = (chapter: MapChapter): number =>
-			longestActWords > 0 && chapter.words > 0
-				? Math.max((chapter.words / longestActWords) * trackWidth, 6)
-				: 12;
+		this.lastHeight = paneHeight;
+		const innerWidth = Math.max(paneWidth - 28, 240);
+		const availableHeight = Math.max(paneHeight - 56, 120);
+		const TARGET_BLOCK = 56;
+		const maxRows = Math.max(1, Math.floor(availableHeight / TARGET_BLOCK));
+		const wordsPerRow = totalWords > 0 ? totalWords / maxRows : 0;
+		// No clamp to innerWidth: a chapter longer than a row keeps its
+		// full width and the flow layout cuts it across rows. Clamping
+		// here flattened every long chapter to exactly one row.
+		const widthFor = (chapter: MapChapter): number => {
+			if (wordsPerRow > 0 && chapter.words > 0) {
+				return Math.max((chapter.words / wordsPerRow) * innerWidth, 8);
+			}
+			return 12;
+		};
 		const tooltip = (chapter: MapChapter): string =>
 			[
 				`${chapter.number} ${chapter.title}`,
@@ -208,15 +231,29 @@ export class TapestryMapView extends BasesView {
 			parent: HTMLElement,
 			chapter: MapChapter,
 			leftPx: number,
-			heightCls: string,
+			widthPx: number,
+			showLabel: boolean,
 		): void => {
 			const hex = settings.povColours[chapter.pov] ?? settings.defaultPovColour;
 			const el = parent.createDiv({
-				cls: `tapestry-map-seg ${heightCls}${statusCueClass(chapter.status)}`,
+				cls: `tapestry-map-seg${statusCueClass(chapter.status)}`,
 			});
 			el.style.left = `${leftPx}px`;
-			el.style.width = `${widthFor(chapter)}px`;
-			el.style.backgroundColor = hex;
+			el.style.width = `${widthPx}px`;
+			// POV: a thin strip at the top inside the segment over a
+			// ~25% tint of the same colour, so chapters hold together
+			// as a journey without the full-strength saturation.
+			el.style.backgroundColor = `${hex}40`;
+			const strip = el.createSpan({ cls: 'tapestry-map-seg-strip' });
+			strip.style.backgroundColor = hex;
+			// and only when that piece is wide enough; the full text
+			// stays on the hover tooltip either way.
+			const labelText = `${chapter.number} ${chapter.title}`;
+			if (showLabel && widthPx >= 64) {
+				el.createSpan({ cls: 'tapestry-map-seg-label', text: labelText });
+			} else if (showLabel && widthPx >= 34) {
+				el.createSpan({ cls: 'tapestry-map-seg-label', text: chapter.number });
+			}
 			// One tooltip only: Obsidian's, from aria-label. Setting the
 			// browser `title` as well shows two tooltips at once.
 			el.setAttribute('aria-label', tooltip(chapter));
@@ -235,36 +272,142 @@ export class TapestryMapView extends BasesView {
 			});
 		};
 
-		const scrollEl = root.createDiv({ cls: 'tapestry-map-scroll' });
-		const innerEl = scrollEl.createDiv({ cls: 'tapestry-map-inner' });
-		innerEl.style.width = `${trackWidth + 160}px`;
+		// Flowing strip: chapters are cut at row boundaries and
+		// continue on the next row — no row is forced to start a
+		// fresh chapter, and no chapter is clamped to fit. At each
+		// act's first chapter an act pill (labelled, ~110px) sits
+		// in the flow before that chapter: the demarcation is the
+		// pill itself, with no act rows and no boundary line
+		// (ruled 2026-12-31, replacing the part-bar rows). Every
+		// chapter bar is one fixed height.
+		const GAP = 3;
+		const ACT_GAP = 14;
+		const PILL_W = 112;
+		interface Piece {
+			chapter: MapChapter;
+			width: number;
+			first: boolean;
+			/** Gap before this piece (0 at a row start). */
+			gapBefore: number;
+		}
+		interface RowItem {
+			kind: 'pill' | 'piece';
+			act: number;
+			width: number;
+			gapBefore: number;
+			piece?: Piece;
+		}
+		const stripEl = root.createDiv({ cls: 'tapestry-map-strip' });
+		const rows: RowItem[][] = [];
+		let currentRow: RowItem[] = [];
+		let x = 0;
+		let lastAct: number | null = null;
+		const seenActs = new Set<number>();
+		const pushRow = (): void => {
+			if (currentRow.length > 0) rows.push(currentRow);
+			currentRow = [];
+			x = 0;
+		};
+		const place = (width: number, act: number, piece?: Piece): void => {
+			const atRowStart = currentRow.length === 0;
+			const gapBefore =
+				atRowStart || lastAct === null
+					? 0
+					: act !== lastAct
+						? ACT_GAP
+						: GAP;
+			if (gapBefore + width > innerWidth - x && currentRow.length > 0) {
+				pushRow();
+				place(width, act, piece);
+				return;
+			}
+			x += gapBefore;
+			if (piece) {
+				currentRow.push({ kind: 'piece', act, width, gapBefore, piece });
+			} else {
+				currentRow.push({ kind: 'pill', act, width, gapBefore });
+			}
+			x += width;
+		};
+		for (const chapter of chapters) {
+			if (!seenActs.has(chapter.act)) {
+				seenActs.add(chapter.act);
+				place(PILL_W, chapter.act);
+			}
+			let remaining = widthFor(chapter);
+			let first = true;
+			while (remaining > 0) {
+				const atRowStart = currentRow.length === 0;
+				const gapBefore =
+					atRowStart || lastAct === null
+						? 0
+						: chapter.act !== lastAct
+							? ACT_GAP
+							: GAP;
+				const space = innerWidth - x - gapBefore;
+				if (space < 12 && currentRow.length > 0) {
+					pushRow();
+					continue;
+				}
+				const take = Math.min(space, remaining);
+				currentRow.push({
+					kind: 'piece',
+					act: chapter.act,
+					width: take,
+					gapBefore,
+					piece: { chapter, width: take, first, gapBefore },
+				});
+				first = false;
+				remaining -= take;
+				x += gapBefore + take;
+				if (remaining > 0) pushRow();
+			}
+			lastAct = chapter.act;
+		}
+		pushRow();
 
-		// No Book row: the act rows alone carry the shape. Every act
-		// starts at the left edge, so the full-width Book curve that
-		// forced horizontal scrolling is gone.
-		const acts = [...new Set(chapters.map((c) => c.act))].sort((a, b) => a - b);
-		for (const act of acts) {
-			const row = innerEl.createDiv({ cls: 'tapestry-map-row tapestry-map-row-act' });
-			row.createDiv({ cls: 'tapestry-map-row-label', text: partLabels[act] ?? `Part ${act}` });
-			const track = row.createDiv({ cls: 'tapestry-map-track' });
-			track.style.width = `${trackWidth}px`;
-			// Every act row starts at the left edge (x = 0). No row is
-			// offset to its book position, so there is no Gantt stagger:
-			// act length reads directly from where the row ends, at the
-			// same words-per-pixel scale as every other row.
-			let actCursor = 0;
-			for (const chapter of chapters.filter((c) => c.act === act)) {
-				segment(track, chapter, actCursor, 'tapestry-map-seg-act');
-				actCursor += widthFor(chapter);
+		// Uniform chapter height (36px) on every row.
+		const CHAPTER_BAR = 36;
+		const rowBlockHeight = CHAPTER_BAR;
+
+		for (const laid of rows) {
+			const hasPill = laid.some((item) => item.kind === 'pill');
+			const block = stripEl.createDiv({
+				cls: hasPill
+					? 'tapestry-map-block tapestry-map-block-part-start'
+					: 'tapestry-map-block',
+			});
+			block.style.height = `${rowBlockHeight}px`;
+			const chapterBar = block.createDiv({ cls: 'tapestry-map-chapterbar' });
+			let cursor = 0;
+			for (const item of laid) {
+				cursor += item.gapBefore;
+				if (item.kind === 'pill') {
+					const pill = chapterBar.createDiv({ cls: 'tapestry-map-pill' });
+					pill.style.left = `${cursor}px`;
+					pill.style.width = `${item.width}px`;
+					pill.createSpan({
+						cls: 'tapestry-map-pill-label',
+						text: partLabels[item.act] ?? `Part ${item.act}`,
+					});
+				} else if (item.piece) {
+					segment(
+						chapterBar,
+						item.piece.chapter,
+						cursor,
+						item.piece.width,
+						item.piece.first,
+					);
+				}
+				cursor += item.width;
 			}
 		}
 
 		const legend = root.createDiv({ cls: 'tapestry-map-legend' });
-		legend.createSpan({ text: 'Status edge: ' });
-		legend.createSpan({ cls: 'tapestry-map-legend-item tapestry-map-seg-outlined', text: 'outlined' });
-		legend.createSpan({ cls: 'tapestry-map-legend-item tapestry-map-seg-draft', text: 'draft' });
-		legend.createSpan({ cls: 'tapestry-map-legend-item tapestry-map-seg-editpass', text: 'edit pass' });
-		legend.createSpan({ cls: 'tapestry-map-legend-item tapestry-map-seg-final', text: 'final' });
+		legend.createSpan({ text: 'Status: ' });
+		legend.createSpan({ cls: 'tapestry-map-legend-item tapestry-map-status-outlined', text: 'outlined 50%' });
+		legend.createSpan({ cls: 'tapestry-map-legend-item tapestry-map-status-draft', text: 'draft 80%' });
+		legend.createSpan({ cls: 'tapestry-map-legend-item tapestry-map-status-final', text: 'final 100%' });
 	}
 }
 // collectChapters + render land in the next edit chunk.

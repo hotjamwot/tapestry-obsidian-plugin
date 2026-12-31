@@ -1,5 +1,5 @@
 import { keymap as cmKeymap } from '@codemirror/view';
-import { EditorSelection } from '@codemirror/state';
+import { EditorSelection, Prec } from '@codemirror/state';
 import { isChapterFile, type Frontmatter } from './book';
 import type { App, TFile } from 'obsidian';
 
@@ -29,7 +29,10 @@ export function chapterEditorExtension(plugin: {
 	app: App;
 	couldNotLoad?: never;
 }): import('@codemirror/state').Extension {
-	return cmKeymap.of([
+	// Prec.highest: Obsidian's own Enter keymap (insertNewlineContinueMarkup)
+	// otherwise runs first and our handler never sees the key. Returning
+	// false from inside a list/selection lets the next binding handle it.
+	return Prec.highest(cmKeymap.of([
 		{
 			key: 'Enter',
 			run: (view) => {
@@ -63,13 +66,16 @@ export function chapterEditorExtension(plugin: {
 				}
 				view.dispatch({
 					changes: { from: range.head, to: range.head, insert: '\n\n' },
-					selection: EditorSelection.cursor(range.head + 1),
+					// +2 lands past BOTH newlines, at the start of the new
+					// paragraph line. (+1 would leave the caret on the
+					// blank line, so typed text fills it and eats the break.)
+					selection: EditorSelection.cursor(range.head + 2),
 					scrollIntoView: true,
 				});
 				return true;
 			},
 		},
-	]);
+	]));
 }
 
 /** Re-exported for callers that read chapter frontmatter shapes. */

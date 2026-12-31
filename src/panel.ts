@@ -159,6 +159,8 @@ export const PANEL_VIEW_TYPE = 'tapestry-panel';
 export class TapestryPanelView extends ItemView {
 	plugin: TapestryPlugin;
 	lastRenderedPath: string | null = null;
+	/** Frontmatter signature of the last render; guards rebuild on prose saves. */
+	lastSignature: string | null = null;
 	moreOpen = false;
 
 	constructor(leaf: WorkspaceLeaf, plugin: TapestryPlugin) {
@@ -248,11 +250,31 @@ export class TapestryPanelView extends ItemView {
 		) {
 			return;
 		}
+		// Typing prose fires metadataCache on every autosave. Rebuilding
+		// the panel then flickers the sidebar and can drop field values.
+		// Guard twice: never rebuild while focus is anywhere inside the
+		// panel OR the editor, and only rebuild when what the panel
+		// displays actually changed (frontmatter signature).
 		const focusEl = activeDocument.activeElement;
-		if (focusEl && this.contentEl.contains(focusEl)) {
+		if (focusEl && (this.contentEl.contains(focusEl) || focusEl.closest('.markdown-source-view'))) {
 			return;
 		}
+		const signature = this.displaySignature(active);
+		if (signature !== null && signature === this.lastSignature) {
+			return;
+		}
+		this.lastSignature = signature;
 		void this.render(active);
+	}
+
+	/** What the panel displays for a chapter, as one comparable string. */
+	private displaySignature(file: TFile): string | null {
+		try {
+			const fm = frontmatterOf(this.plugin.app, file);
+			return JSON.stringify(fm);
+		} catch {
+			return null;
+		}
 	}
 
 	/** Writes one existing frontmatter key. The only frontmatter write in the panel. */
@@ -270,6 +292,7 @@ export class TapestryPanelView extends ItemView {
 	 */
 	async render(file: TFile): Promise<void> {
 		this.lastRenderedPath = file.path;
+		this.lastSignature = this.displaySignature(file);
 		const app = this.plugin.app;
 		const fm = frontmatterOf(app, file);
 		const bookFolder = getBookFolder(file);
