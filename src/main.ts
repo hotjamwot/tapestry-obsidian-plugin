@@ -10,6 +10,7 @@ import { BINDER_VIEW_TYPE, TapestryBinderView } from './binder';
 import { getBookFolder } from './book';
 import { checkBook } from './renumber';
 import { CheckBookModal } from './renumber-ui';
+import { createChapterOutline } from './outline-create';
 
 /**
  * Tapestry entry point.
@@ -61,6 +62,14 @@ export default class TapestryPlugin extends Plugin {
 			name: 'Check book',
 			callback: () => {
 				void this.checkActiveBook();
+			},
+		});
+
+		this.addCommand({
+			id: 'create-chapter-outline',
+			name: 'Create chapter outline',
+			callback: () => {
+				void createChapterOutline(this.app, this.app.workspace.getActiveFile());
 			},
 		});
 	}

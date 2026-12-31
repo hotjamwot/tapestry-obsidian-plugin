@@ -1,4 +1,4 @@
-import { BasesView, TFile, type QueryController } from 'obsidian';
+import { BasesView, Keymap, TFile, type QueryController } from 'obsidian';
 import type TapestryPlugin from './main';
 import {
 	actOfChapter,
@@ -52,9 +52,9 @@ function statusCueClass(status: string): string {
 
 /**
  * The story map: a Bases view over a book's placed chapters.
- * Increment 5a is view-only: one shared scale, a top book curve and
- * one row per act, segments sized by word count. Click-to-open
- * arrives with 5b once the look is approved.
+ * One row per act, left-aligned, scaled so the longest act spans
+ * the full track width. Click opens the chapter (5b); the active
+ * chapter is highlighted.
  */
 export class TapestryMapView extends BasesView {
 	type = MAP_VIEW_TYPE;
@@ -62,12 +62,43 @@ export class TapestryMapView extends BasesView {
 	containerEl: HTMLElement;
 	wordCache = new Map<string, { mtime: number; words: number }>();
 	generation = 0;
+	lastWidth = 0;
+	resizeTimer: number | undefined;
 
 	constructor(controller: QueryController, containerEl: HTMLElement, plugin: TapestryPlugin) {
 		super(controller);
 		this.containerEl = containerEl;
 		this.plugin = plugin;
+		// Re-measure when the pane resizes (sidebars opening/closing,
+		// window resize): the width used at first render goes stale,
+		// otherwise the track keeps the old, wider pane's width.
+		const observer = new ResizeObserver((entries) => {
+			const width = entries[0]?.contentRect.width ?? 0;
+			if (width === 0 || Math.abs(width - this.lastWidth) < 8) return;
+			if (this.resizeTimer !== undefined) window.clearTimeout(this.resizeTimer);
+			this.resizeTimer = window.setTimeout(() => {
+				this.generation += 1;
+				void this.render(this.generation);
+			}, 150);
+		});
+		observer.observe(containerEl);
+		this.register(() => {
+			observer.disconnect();
+			if (this.resizeTimer !== undefined) window.clearTimeout(this.resizeTimer);
+		});
+		// Highlight the active chapter: Bases does not re-render on
+		// file-open, so listen and re-render when the active file changes.
+		this.registerEvent(
+			this.app.workspace.on('file-open', (file) => {
+				if (file?.path !== this.activePath) {
+					this.generation += 1;
+					void this.render(this.generation);
+				}
+			}),
+		);
 	}
+
+	activePath: string | null = null;
 
 	onDataUpdated(): void {
 		this.generation += 1;
@@ -117,6 +148,7 @@ export class TapestryMapView extends BasesView {
 		const root = this.containerEl;
 		root.empty();
 		root.addClass('tapestry-map');
+		this.activePath = this.app.workspace.getActiveFile()?.path ?? null;
 		const chapters = await this.collectChapters();
 		if (generation !== this.generation) return;
 		if (chapters.length === 0) {
@@ -142,18 +174,23 @@ export class TapestryMapView extends BasesView {
 
 		const totalWords = chapters.reduce((sum, c) => sum + c.words, 0);
 		const settings = this.plugin.settings;
-		// Track width defaults to the pane width (label + gaps subtracted),
-		// so the map fits a normal file pane with both sidebars open and
-		// needs no horizontal scroll. Tiny chapters keep a 6px floor and
-		// the pane scrolls only when that floor forces overflow.
+		// Scale to the LONGEST act, not the whole book: the longest act
+		// spans 100% of the track and every other act compares against
+		// it. Track width is the current pane width (label + gaps
+		// subtracted, re-measured on resize), so the map fits a normal
+		// file pane with both sidebars open.
+		const actWords = new Map<number, number>();
+		for (const c of chapters) actWords.set(c.act, (actWords.get(c.act) ?? 0) + c.words);
+		const longestActWords = Math.max(0, ...actWords.values());
 		const paneWidth = root.clientWidth || 900;
+		this.lastWidth = paneWidth;
 		const trackWidth =
-			totalWords > 0
-				? Math.max(paneWidth - 180, chapters.length * 6, 240)
+			longestActWords > 0
+				? Math.max(paneWidth - 180, 240)
 				: chapters.length * 24;
 		const widthFor = (chapter: MapChapter): number =>
-			totalWords > 0 && chapter.words > 0
-				? Math.max((chapter.words / totalWords) * trackWidth, 6)
+			longestActWords > 0 && chapter.words > 0
+				? Math.max((chapter.words / longestActWords) * trackWidth, 6)
 				: 12;
 		const tooltip = (chapter: MapChapter): string =>
 			[
@@ -184,6 +221,18 @@ export class TapestryMapView extends BasesView {
 			// browser `title` as well shows two tooltips at once.
 			el.setAttribute('aria-label', tooltip(chapter));
 			if (chapter.words === 0) el.addClass('tapestry-map-seg-nocount');
+			if (chapter.file.path === this.activePath) {
+				el.addClass('tapestry-map-seg-active');
+			}
+			el.dataset['path'] = chapter.file.path;
+			el.addEventListener('click', (evt) => {
+				const paneType = Keymap.isModEvent(evt);
+				const leaf =
+					paneType === true || typeof paneType === 'string'
+						? this.app.workspace.getLeaf(paneType === true ? 'tab' : paneType)
+						: this.app.workspace.getLeaf(false);
+				void leaf.openFile(chapter.file);
+			});
 		};
 
 		const scrollEl = root.createDiv({ cls: 'tapestry-map-scroll' });
