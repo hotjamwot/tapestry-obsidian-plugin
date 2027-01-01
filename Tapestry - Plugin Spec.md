@@ -1,8 +1,8 @@
 # Tapestry — Plugin Spec
 
-*Draft 0.5, 2026-12-30. Working document for a bespoke Obsidian plugin. Not canon. Built by opencode, one view at a time.*
+*Draft 0.5, 2026-12-31. Working document for a bespoke Obsidian plugin. Not canon. Built by opencode, one view at a time.*
 
-**Status (2026-12-31, end of session):** increments 0–5 built and live in the Nexus vault; increment 6 ruled out. Handover state: panel and binder restyled (right-sidebar panel, icon header buttons, POV/date top row above the synopsis, plot/emo pinned beneath it); chapter editor themed (Palatino, wide column, darker surface, POV side line, double Return, no line numbers); transclusions stripped from 202 chapters (H1s kept); story map rebuilt to the wrapped, act-grouped flow layout with act pills, POV tint+strip, opacity status, conditional title repeats, and no navigation flicker; Open story map buttons in panel, binder, and palette; Check book repair built; citation scan two-tier. **Uncommitted at handover:** the wide-column circular-variable fix (see §9 Q10), map act-grouping/conditional titles/ghost-box removal, and binder `em`-based sizes. Commit and push `c0b596a` onwards when back. Parked: story calendar (§11), milestone markers (§8.3), filename-prefix removal (rejected, §9 Q11), finesse pass (§9 Q8).
+**Status (2027-01-01):** increments 0–5 built and live in the Nexus vault; increment 6 ruled out. Panel and binder restyled (right-sidebar panel, icon header buttons, POV/date top row above the synopsis, plot/emo pinned beneath it); chapter editor themed (Palatino, wide column, darker surface, POV side line, double Return, no line numbers); transclusions stripped from 202 chapters (H1s kept); story map rebuilt to the wrapped, act-grouped flow layout with act pills, POV tint+strip, opacity status, conditional title repeats, and no navigation flicker; Open story map buttons in panel, binder, and palette; Check book repair built; citation scan two-tier. Committed and pushed at `7e3995b`. Parked: story calendar (§11), milestone markers (§8.3), filename-prefix removal (rejected, §9 Q11), finesse pass (§9 Q8).
 
 ## 1. What it is
 
@@ -166,7 +166,7 @@ A chapter's order lives in four places. One move rewrites all four. This is the 
 1. **The filename.** `fileManager.renameFile` repairs every wikilink to it vault-wide.
 2. **`number` and `story-act`.** Written through `processFrontMatter`.
 3. **The Outline.** The heading text and the section's position. The `[[…]]` title line and the body travel untouched.
-4. **The transclusion anchor**, while any remain: `![[Outline#N.NN]]` in the chapter body.
+4. **The transclusion anchor.** Retired with the transclusion sweep; no chapter carries one.
 5. **The H1 number prefix.** `# 1.05 Justice on Fire` follows the filename.
 
 **The operation:**
@@ -257,8 +257,8 @@ Chapter-level facts go in a property. A position inside the prose needs an inlin
 
 ## 9. Open questions
 
-1. **The 307 filled chapter `logline` values:** every chapter in the vault has one. Delete them in the sweep, or leave them until each chapter is touched? Recommendation: leave the key out of the template and §R1 now; decide the values when the sweep runs.
-2. **The seed set:** keep the seven types as optional vocabulary for `story-plot`, or retire them? Recommendation: keep.
+1. **Chapter `logline` values — ruled 2026-12-30:** every chapter's value moved to `story-plot` in the migration; the `logline` key left the chapter and stays on the hero only (§8.1).
+2. **The seed set — retired 2026-12-30:** the seven types went with `story-turn` (§8.1); existing text sits in `story-emo` until each chapter is edited by hand.
 3. **Keybindings:** commands only, left to Hayden to bind. Ruled 2026-12-30.
 4. **Scrivener as master:** [[Tapestry - Decisions]] rules Scrivener the master and the vault a snapshot, 2026-12-01. Writing novels in Obsidian ends that for novels. A ruling is needed when the first novel is written in the plugin, not before.
 5. **Binder home — ruled 2026-12-30:** the binder lives in the left sidebar (spec V2). The panel-column alternative is rejected. Reason: the sidebar is native, persistent and resizable. A panel column covers prose and vanishes with the panel. See [[Tapestry - Decisions]].

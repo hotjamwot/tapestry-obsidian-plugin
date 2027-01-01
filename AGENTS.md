@@ -25,13 +25,13 @@ Read the spec section you touch before you edit. Do not restate the spec here.
 ## Guardrails
 
 - Write YAML only through `fileManager.processFrontMatter`. Protect `number: "1.01"`.
-- Add no frontmatter key from the panel. Edit existing keys only.
-- Never write `updated`.
+- Add no frontmatter key from the panel, except `story-date`. Edit existing keys only.
+- Never write `updated` unasked. The author stamps it by hand.
 - Write a synopsis only to the Outline section body. Never touch its heading or `[[…]]` title line.
 - A missing Outline heading reports. It never creates a heading.
 - Renumber through one path only. Rename through two phases. Report stale citations. Never rewrite them.
 - The binder never deletes a file.
-- Keep `data.json` to presentation: POV colours, panel position, fold state.
+- Keep `data.json` to presentation: POV colours, the chapter line width and the binder fold state.
 - Read binder state from `metadataCache`. Do not scan files on every keystroke.
 
 ## Work rules
