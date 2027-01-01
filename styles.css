@@ -20,13 +20,14 @@ Binder and book map styles land with their views.
 	font-family: Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
 	font-size: 1.125em;
 }
-/* Wide writing column on chapters: Minimal's `wide` measure
-   (its --line-width-wide), without needing `cssclasses` on every
-   chapter. Scoped to the editor so UI chrome keeps the vault width. */
+/* Wide writing column on chapters, without `cssclasses` per file.
+   NOTE: do not reference Minimal's --line-width-wide here: it is
+   calc(var(--line-width) + 12.5%) defined on body, and redefining
+   --line-width on the editor makes it circular and the editor falls
+   back to full pane width. A fixed rem measure avoids the chain. */
 .tapestry-chapter-font .markdown-source-view.mod-cm6,
 .tapestry-chapter-font .markdown-preview-view {
-	--line-width: var(--line-width-wide, 45rem);
-	--file-line-width: var(--line-width-wide, 45rem);
+	--file-line-width: 45rem;
 }
 /* Darker writing surface while a chapter is open ("Tapestry mode").
    A flat darkening of the editor background only; UI chrome keeps
@@ -237,7 +238,7 @@ Binder and book map styles land with their views.
 
 .tapestry-binder-group-chevron {
 	color: var(--text-muted);
-	font-size: var(--font-ui-medium);
+	font-size: 1.25em;
 	width: 16px;
 	flex: none;
 	line-height: 1;
@@ -268,7 +269,7 @@ Binder and book map styles land with their views.
 	color: var(--text-muted);
 	min-width: 32px;
 	flex: none;
-	font-size: var(--font-ui-tiny);
+	font-size: 0.85em;
 }
 
 .tapestry-binder-title {
@@ -281,7 +282,7 @@ Binder and book map styles land with their views.
 .tapestry-binder-status {
 	flex: none;
 	color: var(--text-muted);
-	font-size: var(--font-ui-tiny);
+	font-size: 0.85em;
 	border: 1px solid var(--background-modifier-border);
 	border-radius: 8px;
 	padding: 0 6px;
@@ -345,21 +346,23 @@ Binder and book map styles land with their views.
 	overflow-wrap: anywhere;
 }
 
-/* Story map (Bases view): wrapped, flowing KOReader-style strip.
-   Every chapter bar is 36px. Acts are marked in-flow by a pill
-   before the act's first chapter (no act rows, no boundary line);
-   rows containing a pill get extra space above. POV is a ~25%
-   tinted fill with a solid strip across the top of each segment. */
+/* Story map (Bases view): wrapped, flowing KOReader-style strip,
+   grouped by act. Each act is one faint rounded container holding
+   its pill and its chapter rows. Every chapter bar is 36px. POV is
+   a ~25% tinted fill with a solid strip across the top. */
 .tapestry-map { overflow: auto; padding: 10px; font-size: var(--font-ui-small); height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
 .tapestry-map-empty { color: var(--text-muted); font-style: italic; padding: 8px; }
 .tapestry-map-strip { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-.tapestry-map-block { display: flex; flex-direction: column; gap: 2px; flex: none; position: relative; }
-.tapestry-map-block-part-start { margin-top: 14px; }
+.tapestry-map-actgroup { background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.tapestry-map-block { display: flex; flex-direction: column; gap: 2px; flex: none; position: relative; height: 36px; }
 /* Act pill: sits in the chapter bar's flow before the act's first
    chapter. Darker than chapter segments so the act reads first. */
 .tapestry-map-pill { position: absolute; top: 2px; bottom: 2px; border-radius: 999px; background: var(--background-modifier-active-hover); border: 1px solid var(--background-modifier-border); overflow: hidden; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
 .tapestry-map-pill-label { display: block; padding: 0 8px; color: var(--text-normal); font-size: var(--font-ui-smaller); font-weight: 700; letter-spacing: 0.04em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tapestry-map-chapterbar { position: relative; flex: none; height: 36px; background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: 8px; }
+/* Row container only: segments and pills carry their own surfaces,
+   so the row itself has no background or border (no ghost box inside
+   the act container). */
+.tapestry-map-chapterbar { position: relative; flex: none; height: 36px; }
 .tapestry-map-seg { position: absolute; top: 2px; bottom: 2px; border-radius: 6px; box-sizing: border-box; border: 1px solid var(--background-modifier-border); cursor: pointer; overflow: hidden; }
 /* POV strip: a thin coloured line at the top inside the segment. */
 .tapestry-map-seg-strip { display: block; height: 5px; }

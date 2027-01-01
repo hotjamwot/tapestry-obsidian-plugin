@@ -55,14 +55,16 @@ function statusCueClass(status: string): string {
 
 /**
  * The story map: a Bases view over a book's placed chapters.
- * Wrapped KOReader-style strip: chapters flow in book order, cut
- * at row boundaries, packing several to a row. Scale is chosen
- * from the pane so the whole book fills the available height in a
- * handful of rows. Every chapter bar is the same height. Acts are
- * marked in-flow by an act pill before the act's first chapter
- * (no act rows, no boundary line). POV is a tinted fill with a
- * solid strip on top; status is opacity. Re-measures on resize.
- * Click opens the chapter; the active chapter is highlighted.
+ * Wrapped KOReader-style strip, grouped by act: each act is one
+ * faint rounded container holding its pill and chapter rows.
+ * Chapters flow in book order, cut at row boundaries (titles
+ * repeat on continuation pieces), packing several to a row.
+ * Scale is chosen from the pane so the whole book fills the
+ * available height in a handful of rows; every chapter bar is
+ * the same height. POV is a tinted fill with a solid strip on
+ * top; status is opacity. Re-measures on resize. Click opens
+ * the chapter; the active chapter is highlighted. The previous
+ * paint stays until new word counts are ready (no flicker).
  */
 export class TapestryMapView extends BasesView {
 	type = MAP_VIEW_TYPE;
@@ -161,10 +163,13 @@ export class TapestryMapView extends BasesView {
 
 	private async render(generation: number): Promise<void> {
 		const root = this.containerEl;
-		root.empty();
-		root.addClass('tapestry-map');
+		// Do not clear until data is ready: the empty-then-paint gap
+		// read as a flicker on every navigation. The previous paint
+		// stays visible while word counts load.
 		this.activePath = this.app.workspace.getActiveFile()?.path ?? null;
 		const chapters = await this.collectChapters();
+		root.empty();
+		root.addClass('tapestry-map');
 		if (generation !== this.generation) return;
 		if (chapters.length === 0) {
 			root.createDiv({
@@ -246,8 +251,9 @@ export class TapestryMapView extends BasesView {
 			el.style.backgroundColor = `${hex}40`;
 			const strip = el.createSpan({ cls: 'tapestry-map-seg-strip' });
 			strip.style.backgroundColor = hex;
-			// and only when that piece is wide enough; the full text
-			// stays on the hover tooltip either way.
+			// Label only when this piece needs it: a chapter's first
+			// piece always, a continuation only when the previous
+			// piece cut the title off (see layout: `needsLabel`).
 			const labelText = `${chapter.number} ${chapter.title}`;
 			if (showLabel && widthPx >= 64) {
 				el.createSpan({ cls: 'tapestry-map-seg-label', text: labelText });
@@ -272,134 +278,105 @@ export class TapestryMapView extends BasesView {
 			});
 		};
 
-		// Flowing strip: chapters are cut at row boundaries and
-		// continue on the next row — no row is forced to start a
-		// fresh chapter, and no chapter is clamped to fit. At each
-		// act's first chapter an act pill (labelled, ~110px) sits
-		// in the flow before that chapter: the demarcation is the
-		// pill itself, with no act rows and no boundary line
-		// (ruled 2026-12-31, replacing the part-bar rows). Every
-		// chapter bar is one fixed height.
+		// Flowing strip, grouped by act (ruled 2026-12-31): each act
+		// is one faint rounded container. Inside it, an act pill
+		// opens the flow, then chapters pack several to a row, cut
+		// at row boundaries and continuing on the next row (titles
+		// repeat on continuation pieces). No row starts a fresh
+		// chapter by rule; no chapter is clamped. Every chapter bar
+		// is one fixed height. No extra spacing above pill rows —
+		// the container itself is the breathing room.
 		const GAP = 3;
-		const ACT_GAP = 14;
 		const PILL_W = 112;
 		interface Piece {
 			chapter: MapChapter;
 			width: number;
-			first: boolean;
-			/** Gap before this piece (0 at a row start). */
+			/** Show the label: first piece, or previous piece cut it off. */
+			needsLabel: boolean;
 			gapBefore: number;
 		}
 		interface RowItem {
 			kind: 'pill' | 'piece';
-			act: number;
 			width: number;
 			gapBefore: number;
 			piece?: Piece;
 		}
 		const stripEl = root.createDiv({ cls: 'tapestry-map-strip' });
-		const rows: RowItem[][] = [];
-		let currentRow: RowItem[] = [];
-		let x = 0;
-		let lastAct: number | null = null;
-		const seenActs = new Set<number>();
-		const pushRow = (): void => {
-			if (currentRow.length > 0) rows.push(currentRow);
-			currentRow = [];
-			x = 0;
-		};
-		const place = (width: number, act: number, piece?: Piece): void => {
-			const atRowStart = currentRow.length === 0;
-			const gapBefore =
-				atRowStart || lastAct === null
-					? 0
-					: act !== lastAct
-						? ACT_GAP
-						: GAP;
-			if (gapBefore + width > innerWidth - x && currentRow.length > 0) {
-				pushRow();
-				place(width, act, piece);
-				return;
-			}
-			x += gapBefore;
-			if (piece) {
-				currentRow.push({ kind: 'piece', act, width, gapBefore, piece });
-			} else {
-				currentRow.push({ kind: 'pill', act, width, gapBefore });
-			}
-			x += width;
-		};
-		for (const chapter of chapters) {
-			if (!seenActs.has(chapter.act)) {
-				seenActs.add(chapter.act);
-				place(PILL_W, chapter.act);
-			}
-			let remaining = widthFor(chapter);
-			let first = true;
-			while (remaining > 0) {
-				const atRowStart = currentRow.length === 0;
-				const gapBefore =
-					atRowStart || lastAct === null
-						? 0
-						: chapter.act !== lastAct
-							? ACT_GAP
-							: GAP;
-				const space = innerWidth - x - gapBefore;
-				if (space < 12 && currentRow.length > 0) {
-					pushRow();
-					continue;
-				}
-				const take = Math.min(space, remaining);
-				currentRow.push({
-					kind: 'piece',
-					act: chapter.act,
-					width: take,
-					gapBefore,
-					piece: { chapter, width: take, first, gapBefore },
-				});
-				first = false;
-				remaining -= take;
-				x += gapBefore + take;
-				if (remaining > 0) pushRow();
-			}
-			lastAct = chapter.act;
-		}
-		pushRow();
-
-		// Uniform chapter height (36px) on every row.
-		const CHAPTER_BAR = 36;
-		const rowBlockHeight = CHAPTER_BAR;
-
-		for (const laid of rows) {
-			const hasPill = laid.some((item) => item.kind === 'pill');
-			const block = stripEl.createDiv({
-				cls: hasPill
-					? 'tapestry-map-block tapestry-map-block-part-start'
-					: 'tapestry-map-block',
-			});
-			block.style.height = `${rowBlockHeight}px`;
-			const chapterBar = block.createDiv({ cls: 'tapestry-map-chapterbar' });
-			let cursor = 0;
-			for (const item of laid) {
-				cursor += item.gapBefore;
-				if (item.kind === 'pill') {
-					const pill = chapterBar.createDiv({ cls: 'tapestry-map-pill' });
-					pill.style.left = `${cursor}px`;
-					pill.style.width = `${item.width}px`;
-					pill.createSpan({
-						cls: 'tapestry-map-pill-label',
-						text: partLabels[item.act] ?? `Part ${item.act}`,
+		const actInnerWidth = innerWidth - 18;
+		const acts = [...new Set(chapters.map((c) => c.act))].sort((a, b) => a - b);
+		for (const act of acts) {
+			const groupEl = stripEl.createDiv({ cls: 'tapestry-map-actgroup' });
+			const rows: RowItem[][] = [];
+			let currentRow: RowItem[] = [];
+			let x = 0;
+			let placedAny = false;
+			const pushRow = (): void => {
+				if (currentRow.length > 0) rows.push(currentRow);
+				currentRow = [];
+				x = 0;
+			};
+			const placePill = (): void => {
+				if (placedAny) return;
+				placedAny = true;
+				if (PILL_W > actInnerWidth - x && currentRow.length > 0) pushRow();
+				const gapBefore = currentRow.length === 0 ? 0 : GAP;
+				currentRow.push({ kind: 'pill', width: PILL_W, gapBefore });
+				x += gapBefore + PILL_W;
+			};
+			placePill();
+			for (const chapter of chapters.filter((c) => c.act === act)) {
+				let remaining = widthFor(chapter);
+				let needsLabel = true;
+				while (remaining > 0) {
+					const atRowStart = currentRow.length === 0;
+					const gapBefore = atRowStart ? 0 : GAP;
+					const space = actInnerWidth - x - gapBefore;
+					if (space < 12 && currentRow.length > 0) {
+						pushRow();
+						continue;
+					}
+					const take = Math.min(space, remaining);
+					currentRow.push({
+						kind: 'piece',
+						width: take,
+						gapBefore,
+						piece: { chapter, width: take, needsLabel, gapBefore },
 					});
-				} else if (item.piece) {
-					segment(
-						chapterBar,
-						item.piece.chapter,
-						cursor,
-						item.piece.width,
-						item.piece.first,
-					);
+					// The next piece repeats the title only if this
+					// piece could not show it in full (< 64px).
+					needsLabel = take < 64;
+					remaining -= take;
+					x += gapBefore + take;
+					if (remaining > 0) pushRow();
 				}
-				cursor += item.width;
+			}
+			pushRow();
+
+			for (const laid of rows) {
+				const block = groupEl.createDiv({ cls: 'tapestry-map-block' });
+				const chapterBar = block.createDiv({ cls: 'tapestry-map-chapterbar' });
+				let cursor = 0;
+				for (const item of laid) {
+					cursor += item.gapBefore;
+					if (item.kind === 'pill') {
+						const pill = chapterBar.createDiv({ cls: 'tapestry-map-pill' });
+						pill.style.left = `${cursor}px`;
+						pill.style.width = `${item.width}px`;
+						pill.createSpan({
+							cls: 'tapestry-map-pill-label',
+							text: partLabels[act] ?? `Part ${act}`,
+						});
+					} else if (item.piece) {
+						segment(
+							chapterBar,
+							item.piece.chapter,
+							cursor,
+							item.piece.width,
+							item.piece.needsLabel,
+						);
+					}
+					cursor += item.width;
+				}
 			}
 		}
 
