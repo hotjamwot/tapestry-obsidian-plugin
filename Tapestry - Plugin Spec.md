@@ -190,7 +190,7 @@ A custom Bases view. `registerBasesView()` is public API since Obsidian 1.10. Re
 - **Hover detail.** Hover shows number, title, POV, `status`, word count, and the chapter's share of the book. No click or hover writes anything.
 - **Click opens the chapter** in the current leaf.
 - **No milestones in v1.** `%%MILE <name>%%` markers (section 8.3) are still pending and are not read or drawn. The brief leaves no marker plumbing in v1; markers land with the §8.3 ruling.
-- **Enable it** by adding a view of type `tapestry-map` to the book's `.base`. The view reads placed chapters only, through `metadataCache` frontmatter plus cached file text for word counts.
+- **Enable it** by adding a view of type `tapestry-map` to the book's `.base`. **Open it** from the panel's `Map` button, the binder header's `Story map` button, or the `Open story map` command: each opens the book's `.base` in a new tab and selects the `Story map` view. Bases exposes no public select-view API, so the internal controller is reached defensively (guarded; failure degrades to opening the `.base` plainly). The view reads placed chapters only, through `metadataCache` frontmatter plus cached file text for word counts.
 - **Build order (ruled 2026-12-31):** 5a view-only first (shared scale, word-count widths, POV fills, status edge cue, hover detail) for visual approval on Portugal Fires, then Silver and Gold. 5b adds click-to-open and active-chapter highlight once the look is approved. **Home ruled:** a Bases view in the main pane, not a floating panel and not a sidebar — the map needs full editor width, and the `.base` query already scopes it to one book.
 
 ### V4 — Outline table — ruled out 2026-12-31

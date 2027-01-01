@@ -1,4 +1,4 @@
-import { Notice, Plugin } from 'obsidian';
+import { Notice, Plugin, TFile } from 'obsidian';
 import {
 	DEFAULT_SETTINGS,
 	TapestrySettingTab,
@@ -7,7 +7,7 @@ import {
 import { PANEL_VIEW_TYPE, TapestryPanelView } from './panel';
 import { MAP_VIEW_TYPE, TapestryMapView } from './map';
 import { BINDER_VIEW_TYPE, TapestryBinderView } from './binder';
-import { frontmatterOf, getBookFolder, isChapterFile } from './book';
+import { frontmatterOf, getBookFolder, getBooks, isChapterFile } from './book';
 import { buildRepairPlan, checkBook, executeRepairPlan } from './renumber';
 import { CheckBookModal, ReportModal } from './renumber-ui';
 import { createChapterOutline } from './outline-create';
@@ -82,6 +82,14 @@ export default class TapestryPlugin extends Plugin {
 				void createChapterOutline(this.app, this.app.workspace.getActiveFile());
 			},
 		});
+
+		this.addCommand({
+			id: 'open-story-map',
+			name: 'Open story map',
+			callback: () => {
+				void this.openStoryMap();
+			},
+		});
 	}
 
 	/** Runs Check book read-only on the active chapter's book, then reports. Offers repair. */
@@ -149,6 +157,95 @@ export default class TapestryPlugin extends Plugin {
 		await leaf.setViewState({ type: BINDER_VIEW_TYPE, active: true });
 		void workspace.revealLeaf(leaf);
 		workspace.setActiveLeaf(leaf);
+	}
+
+	/**
+	 * Opens a book's `.base` on the Story map view.
+	 * With no argument: the active chapter's book. From the binder:
+	 * the binder's currently selected book.
+	 * Bases exposes no public "select view" API (1.10+); the view's
+	 * internal controller is reached defensively and every step is
+	 * guarded, so failure degrades to opening the `.base` plainly.
+	 */
+	async openStoryMap(bookPath?: string): Promise<void> {
+		const { workspace, vault } = this.app;
+		let bookFolderPath = bookPath ?? null;
+		if (!bookFolderPath) {
+			const active = workspace.getActiveFile();
+			const book = active ? getBookFolder(active) : null;
+			bookFolderPath = book?.path ?? null;
+		}
+		if (!bookFolderPath) {
+			new Notice('Open a chapter in the book to see its story map.');
+			return;
+		}
+		// `.base` files are not Markdown: getMarkdownFiles() never
+		// returns them. Scan every file in the vault instead.
+		const baseFile = vault
+			.getFiles()
+			.find(
+				(file) =>
+					file.extension === 'base' &&
+					file.parent?.path === bookFolderPath,
+			);
+		if (!baseFile) {
+			const books = getBooks(this.app);
+			const fallback = books
+				.map((book) =>
+					vault
+						.getFiles()
+						.find(
+							(file) =>
+								file.extension === 'base' &&
+								file.parent?.path === book.path,
+						),
+				)
+				.find((file): file is TFile => file instanceof TFile);
+			if (!fallback) {
+				new Notice('Tapestry: no .base file found for this book.');
+				return;
+			}
+			await this.openBaseOnStoryMap(fallback);
+			return;
+		}
+		await this.openBaseOnStoryMap(baseFile);
+	}
+
+	private async openBaseOnStoryMap(baseFile: TFile): Promise<void> {
+		const { workspace, vault } = this.app;
+		// The view's name in the `.base` file is user-controlled
+		// (e.g. "Story Map", capital M). Read it from the file so
+		// selectView matches exactly, whatever the view is called.
+		let viewName = 'Story Map';
+		try {
+			const text = await vault.read(baseFile);
+			const match = /type:\s*tapestry-map\s*\n\s*name:\s*(.+)/.exec(text);
+			const found = match?.[1]?.trim().replace(/^["']|["']$/g, '');
+			if (found) viewName = found;
+		} catch {
+			// Fall through with the default name.
+		}
+		const leaf = workspace.getLeaf('tab');
+		await leaf.openFile(baseFile);
+		workspace.setActiveLeaf(leaf, { focus: true });
+		// Bases' internal controller: selectView(viewName). Not public
+		// API; guarded so a future rename degrades cleanly. The
+		// controller may need a tick to appear after openFile.
+		for (let attempt = 0; attempt < 20; attempt++) {
+			const view = leaf.view as unknown as {
+				controller?: { selectView?: (name: string) => void };
+			} | null;
+			const selectView = view?.controller?.selectView;
+			if (typeof selectView === 'function') {
+				try {
+					selectView.call(view?.controller, viewName);
+				} catch {
+					// The .base is open; switching tabs by hand still works.
+				}
+				return;
+			}
+			await new Promise((resolve) => window.setTimeout(resolve, 100));
+		}
 	}
 
 	/** Toggles the panel in the right sidebar, or reveals it when already open. */

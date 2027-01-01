@@ -20,6 +20,21 @@ Binder and book map styles land with their views.
 	font-family: Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
 	font-size: 1.125em;
 }
+/* Wide writing column on chapters: Minimal's `wide` measure
+   (its --line-width-wide), without needing `cssclasses` on every
+   chapter. Scoped to the editor so UI chrome keeps the vault width. */
+.tapestry-chapter-font .markdown-source-view.mod-cm6,
+.tapestry-chapter-font .markdown-preview-view {
+	--line-width: var(--line-width-wide, 45rem);
+	--file-line-width: var(--line-width-wide, 45rem);
+}
+/* Darker writing surface while a chapter is open ("Tapestry mode").
+   A flat darkening of the editor background only; UI chrome keeps
+   the vault theme. Light/dark aware via color-mix on the theme base. */
+.tapestry-chapter-font .markdown-source-view.mod-cm6,
+.tapestry-chapter-font .markdown-preview-view {
+	background: color-mix(in srgb, var(--background-primary) 72%, black);
+}
 /* Chapters: no line numbers, whatever the vault default is. */
 .tapestry-chapter-font .markdown-source-view.mod-cm6 .cm-scroller {
 	counter-reset: none;
@@ -107,6 +122,23 @@ Binder and book map styles land with their views.
 	gap: 10px;
 }
 
+/* POV + date top row: two cells side by side under the synopsis. */
+.tapestry-panel-toprow {
+	display: flex;
+	gap: 10px;
+}
+
+.tapestry-panel-toprow-cell {
+	flex: 1;
+	min-width: 0;
+}
+
+/* Long text fields (story-plot / story-emo): taller, with a blank
+   line of breathing room above the previous field. */
+.tapestry-longtext-input {
+	min-height: 5.5em;
+}
+
 .tapestry-field-label {
 	display: block;
 	color: var(--text-muted);
@@ -165,8 +197,19 @@ Binder and book map styles land with their views.
 	flex: none;
 }
 
+.tapestry-binder-header-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
 .tapestry-binder-select {
-	width: 100%;
+	flex: 1;
+	min-width: 0;
+}
+
+.tapestry-binder-map-btn {
+	flex: none;
 }
 
 .tapestry-binder-body {
@@ -187,21 +230,17 @@ Binder and book map styles land with their views.
 	padding: 10px 6px 4px;
 	cursor: pointer;
 	user-select: none;
-	font-weight: 600;
-	color: var(--text-normal);
+	font-weight: 400;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
 }
 
 .tapestry-binder-group-chevron {
 	color: var(--text-muted);
-	font-size: var(--font-ui-smaller);
-	width: 12px;
+	font-size: var(--font-ui-medium);
+	width: 16px;
 	flex: none;
-}
-
-.tapestry-binder-group-count {
-	color: var(--text-muted);
-	font-weight: 400;
-	font-size: var(--font-ui-smaller);
+	line-height: 1;
 }
 
 .tapestry-binder-row {
@@ -229,7 +268,7 @@ Binder and book map styles land with their views.
 	color: var(--text-muted);
 	min-width: 32px;
 	flex: none;
-	font-size: var(--font-ui-smaller);
+	font-size: var(--font-ui-tiny);
 }
 
 .tapestry-binder-title {
@@ -242,7 +281,7 @@ Binder and book map styles land with their views.
 .tapestry-binder-status {
 	flex: none;
 	color: var(--text-muted);
-	font-size: var(--font-ui-smaller);
+	font-size: var(--font-ui-tiny);
 	border: 1px solid var(--background-modifier-border);
 	border-radius: 8px;
 	padding: 0 6px;

@@ -1,4 +1,4 @@
-import { ItemView, Notice, TFile, TFolder, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Notice, TFile, TFolder, setIcon, type WorkspaceLeaf } from 'obsidian';
 import type TapestryPlugin from './main';
 import {
 	actOfChapter,
@@ -72,13 +72,26 @@ export class TapestryBinderView extends ItemView {
 	async onOpen(): Promise<void> {
 		const rootEl = this.contentEl.createDiv({ cls: 'tapestry-binder' });
 		const headerEl = rootEl.createDiv({ cls: 'tapestry-binder-header' });
-		this.bookSelect = headerEl.createEl('select', {
+		// Selector and map icon share one row: the icon opens the
+		// selected book's story map, the selector picks the book.
+		const headerRow = headerEl.createDiv({ cls: 'tapestry-binder-header-row' });
+		this.bookSelect = headerRow.createEl('select', {
 			cls: 'tapestry-binder-select',
 		});
 		this.bookSelect.setAttribute('aria-label', 'Book');
 		this.bookSelect.addEventListener('change', () => {
 			this.currentBookPath = this.bookSelect?.value ?? null;
 			void this.render(false);
+		});
+		const mapBtn = headerRow.createEl('button', {
+			cls: 'tapestry-binder-map-btn clickable-icon',
+		});
+		setIcon(mapBtn, 'route');
+		mapBtn.setAttribute('aria-label', 'Open story map for this book');
+		mapBtn.addEventListener('click', () => {
+			if (this.currentBookPath) {
+				void this.plugin.openStoryMap(this.currentBookPath);
+			}
 		});
 		this.bodyEl = rootEl.createDiv({ cls: 'tapestry-binder-body' });
 
@@ -388,10 +401,6 @@ export class TapestryBinderView extends ItemView {
 			text: folded ? '▸' : '▾',
 		});
 		headerRow.createSpan({ cls: 'tapestry-binder-group-label', text: label });
-		headerRow.createSpan({
-			cls: 'tapestry-binder-group-count',
-			text: String(files.length),
-		});
 		if (onToggle) {
 			headerRow.addEventListener('click', onToggle);
 		}
@@ -655,7 +664,8 @@ export class TapestryBinderView extends ItemView {
 				: 'tapestry-binder-row',
 		});
 		rowEl.dataset['path'] = file.path;
-		rowEl.style.backgroundColor = `${hex}24`;
+		// POV as the left strip only — no row fill. The binder stays
+		// calm; colour lives in the 3px edge, tint only on hover/active.
 		rowEl.style.borderLeftColor = hex;
 		rowEl.createSpan({
 			cls: 'tapestry-binder-number',

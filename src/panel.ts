@@ -1,4 +1,4 @@
-import { ItemView, TFile, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, TFile, setIcon, type WorkspaceLeaf } from 'obsidian';
 import type TapestryPlugin from './main';
 import {
 	chapterNumberString,
@@ -313,12 +313,20 @@ export class TapestryPanelView extends ItemView {
 		const headerEl = panelEl.createDiv({ cls: 'tapestry-panel-header' });
 		headerEl.createSpan({ cls: 'tapestry-panel-title', text: 'Tapestry' });
 		const binderBtn = headerEl.createEl('button', {
-			cls: 'tapestry-panel-binder-btn',
-			text: 'Binder',
+			cls: 'tapestry-panel-binder-btn clickable-icon',
 		});
+		setIcon(binderBtn, 'layers');
 		binderBtn.setAttribute('aria-label', 'Open binder');
 		binderBtn.addEventListener('click', () => {
 			void this.plugin.openBinder();
+		});
+		const mapBtn = headerEl.createEl('button', {
+			cls: 'tapestry-panel-binder-btn clickable-icon',
+		});
+		setIcon(mapBtn, 'route');
+		mapBtn.setAttribute('aria-label', 'Open story map');
+		mapBtn.addEventListener('click', () => {
+			void this.plugin.openStoryMap();
 		});
 		const closeBtn = headerEl.createEl('button', {
 			cls: 'tapestry-panel-close',
@@ -381,8 +389,7 @@ export class TapestryPanelView extends ItemView {
 			const section = findOutlineSection(content, numberStr);
 			sectionBody = section ? outlineBodyText(section) : null;
 		}
-		this.renderSynopsis(bodyEl, outlineFile, numberStr, sectionBody);
-
+		// Datalists first (invisible), so the top row can reference them.
 		const povListEl = bodyEl.createEl('datalist', {
 			attr: { id: 'tapestry-pov-options' },
 		});
@@ -399,14 +406,52 @@ export class TapestryPanelView extends ItemView {
 		const entries = Object.entries(fm).filter(
 			([key]) => key !== 'number' && key !== 'story-act',
 		);
-		// `story-date` always shows on a chapter, even when the key is
-		// missing. Entering a date creates it — the one key the panel may
-		// add, because §R1 makes it part of every chapter's contract.
-		if (!('story-date' in fm)) {
-			this.renderField(bodyEl, file, 'story-date', '', plotLabels['story-date']);
+		// Top row (ruled 2026-12-31, revised to sit first): POV and
+		// date side by side above the synopsis — integral to the
+		// chapter. These are the only editors for those keys.
+		// `story-date` always shows, even when missing: entering a
+		// date creates it, the one key the panel may add (§R1).
+		const topRowEl = bodyEl.createDiv({ cls: 'tapestry-panel-toprow' });
+		const povValue = typeof fm['story-pov'] === 'string' ? fm['story-pov'] : '';
+		const dateValue = fm['story-date'];
+		const povCell = topRowEl.createDiv({ cls: 'tapestry-panel-toprow-cell' });
+		povCell.createEl('label', { cls: 'tapestry-field-label', text: 'POV' });
+		const povTop = povCell.createEl('input', {
+			cls: 'tapestry-field-input',
+			attr: { type: 'text', list: 'tapestry-pov-options' },
+		});
+		povTop.value = povValue;
+		this.attachCommit(povTop, () => povTop.value, file, 'story-pov');
+		const dateCell = topRowEl.createDiv({ cls: 'tapestry-panel-toprow-cell' });
+		dateCell.createEl('label', { cls: 'tapestry-field-label', text: 'Date' });
+		const dateTop = dateCell.createEl('input', {
+			cls: 'tapestry-field-input',
+			attr: { type: 'date' },
+		});
+		dateTop.value = dateInputValue(dateValue);
+		this.attachCommit(dateTop, () => dateTop.value, file, 'story-date');
+
+		this.renderSynopsis(bodyEl, outlineFile, numberStr, sectionBody);
+
+		// story-plot / story-emo directly under the synopsis block
+		// (ruled 2026-12-31): they are the chapter's two sentences.
+		for (const plotKey of ['story-plot', 'story-emo']) {
+			const found = entries.find(([key]) => key === plotKey);
+			if (found) {
+				this.renderField(bodyEl, file, found[0], found[1], plotLabels[found[0]]);
+			}
 		}
 		for (const [key, value] of entries) {
 			if (!BOOKKEEPING_KEYS.has(key)) {
+				// story-pov / story-date live in the top row; plot/emo
+				// were rendered just above. Skip all four here.
+				if (
+					key === 'story-pov' ||
+					key === 'story-date' ||
+					key === 'story-plot' ||
+					key === 'story-emo'
+				)
+					continue;
 				this.renderField(bodyEl, file, key, value, plotLabels[key]);
 			}
 		}
@@ -589,8 +634,8 @@ export class TapestryPanelView extends ItemView {
 
 		if (kind === 'longtext') {
 			const area = fieldEl.createEl('textarea', {
-				cls: 'tapestry-field-input',
-				attr: { rows: '4' },
+				cls: 'tapestry-field-input tapestry-longtext-input',
+				attr: { rows: '6' },
 			});
 			area.value = typeof value === 'string' ? value : displayString(value);
 			this.attachCommit(area, () => area.value, file, key);
