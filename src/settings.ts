@@ -7,6 +7,8 @@ export interface TapestrySettings {
 	povColours: Record<string, string>;
 	/** Colour for a POV with no entry in `povColours`. */
 	defaultPovColour: string;
+	/** Chapter writing column width in rem. Presentation only. */
+	chapterLineWidth: number;
 	/** Folded act numbers per book title, saved by the binder later. */
 	binderCollapsed: Record<string, number[]>;
 }
@@ -15,6 +17,7 @@ export interface TapestrySettings {
 export const DEFAULT_SETTINGS: TapestrySettings = {
 	povColours: { Carys: '#4f83cc', Dom: '#c26b6b' },
 	defaultPovColour: '#8a8a8a',
+	chapterLineWidth: 45,
 	binderCollapsed: { 'Portugal Fires': [3, 4] },
 };
 
@@ -140,6 +143,22 @@ export class TapestrySettingTab extends PluginSettingTab {
 					.setValue(settings.defaultPovColour)
 					.onChange(async (value) => {
 						settings.defaultPovColour = value;
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName('Chapter line width')
+			.setDesc(
+				'Writing column width for chapter files, in rem. Applies live while a chapter is open. Other files keep the theme width.',
+			)
+			.addSlider((slider) =>
+				slider
+					.setLimits(30, 70, 1)
+					.setValue(settings.chapterLineWidth)
+					.onChange(async (value) => {
+						settings.chapterLineWidth = value;
+						this.plugin.applyChapterLineWidth();
 						await this.plugin.saveSettings();
 					}),
 			);

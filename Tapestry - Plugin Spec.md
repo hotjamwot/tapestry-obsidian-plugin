@@ -68,9 +68,12 @@ Presentation only. Nothing in it is canon.
 {
   "povColours": { "Carys": "#4f83cc", "Dom": "#c26b6b" },
   "defaultPovColour": "#8a8a8a",
+  "chapterLineWidth": 45,
   "binderCollapsed": { "Portugal Fires": [3, 4] }
 }
 ```
+
+`chapterLineWidth` is the chapter writing column in rem (30–70, default 45), set from a slider in the Tapestry settings tab and applied live via `--tapestry-chapter-width` on the workspace container (§9 Q10).
 
 The plugin never stores order, status, metadata or milestones in `data.json`.
 
@@ -278,7 +281,7 @@ Chapter-level facts go in a property. A position inside the prose needs an inlin
 
 Increments 1 and 2 are one view. Build the panel shell once and add the synopsis editor to it.
 
-10. **Chapter editor styling + wide column — built 2026-12-31.** While a chapter file is active, a workspace class (`tapestry-chapter-font`, toggled in `syncChapterFont`) applies: Palatino in Live Preview at 1.125em, no line numbers, a darker editor surface (72% of `--background-primary` mixed to black), a POV side line down the editor's left edge (`--tapestry-pov-line` from settings hex), and a wide writing column. Double Return (`src/chapter-editor.ts`, `Prec.highest` CodeMirror keymap, chapter files only, lists/selections deferred to Obsidian) inserts a paragraph break. **Wide-column bug found 2026-12-31:** referencing Minimal's `--line-width-wide` (`calc(var(--line-width) + 12.5%)`, defined on `body`) while redefining `--line-width` on the editor made the variable circular and the editor stretched to full pane width. Fix: a fixed `--file-line-width: 45rem` scoped to the editor views, never touching Minimal's variable chain. **Binder/panel flicker fix:** both views guard rebuilds on displayed-value signatures (panel also defers while the editor holds focus), so prose autosaves no longer rebuild either sidebar.
+10. **Chapter editor styling + wide column — built 2026-12-31.** While a chapter file is active, a workspace class (`tapestry-chapter-font`, toggled in `syncChapterFont`) applies: Palatino in Live Preview at 1.125em, no line numbers, a darker editor surface (72% of `--background-primary` mixed to black), a POV side line down the editor's left edge (`--tapestry-pov-line` from settings hex), and a wide writing column. Double Return (`src/chapter-editor.ts`, `Prec.highest` CodeMirror keymap, chapter files only, lists/selections deferred to Obsidian) inserts a paragraph break. **Wide-column bug found 2026-12-31:** referencing Minimal's `--line-width-wide` (`calc(var(--line-width) + 12.5%)`, defined on `body`) while redefining `--line-width` on the editor made the variable circular and the editor stretched to full pane width. Fix: fixed rem values scoped to the editor views, never touching Minimal's variable chain. **Readable Line Length must be ON** (core setting, synced by Minimal Settings): Minimal only constrains width under `.is-readable-line-width`, and its `wide`/`max` helper classes only take effect then. With it on, Minimal sizes from `--line-width`/`--content-line-width`, so the chapter rule redefines those (plus `--content-margin-start`) from `--tapestry-chapter-width`. **Slider added 2026-12-31:** `chapterLineWidth` in Tapestry settings (30–70rem, default 45), applied live. **Binder/panel flicker fix:** both views guard rebuilds on displayed-value signatures (panel also defers while the editor holds focus), so prose autosaves no longer rebuild either sidebar.
 
 11. **Filename-prefix removal — considered and rejected 2026-12-31.** Dropping the `A.NN` filename prefix so order lives only in frontmatter was proposed. Rejected: titles are not unique (e.g. four `Seen Chat` chapters in A Supermodel Slain coexist only via their prefixes), and wikilinks, the file explorer, and quick switcher all key on the filename. Ordering already comes from `number`/`story-act` for display; the prefix carries uniqueness and legibility. May be revisited; it would reverse §R2 and V2a and needs a Decisions ruling first.
 

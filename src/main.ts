@@ -282,12 +282,26 @@ export default class TapestryPlugin extends Plugin {
 		containerEl.classList.toggle(CHAPTER_FONT_CLASS, isChapter);
 		if (!active || !isChapter) {
 			containerEl.style.removeProperty('--tapestry-pov-line');
+			containerEl.style.removeProperty('--tapestry-chapter-width');
 			return;
 		}
+		this.applyChapterLineWidth();
 		const fm = frontmatterOf(this.app, active);
 		const pov = typeof fm['story-pov'] === 'string' ? fm['story-pov'] : '';
 		const hex = this.settings.povColours[pov] ?? this.settings.defaultPovColour;
 		containerEl.style.setProperty('--tapestry-pov-line', hex);
+	}
+
+	/**
+	 * Applies the chapter line width from settings as a CSS variable
+	 * on the workspace container. Called on chapter open and live
+	 * from the settings slider. Invalid values fall back to 45rem.
+	 */
+	applyChapterLineWidth(): void {
+		const containerEl = this.app.workspace.containerEl;
+		const raw = this.settings?.chapterLineWidth;
+		const rem = typeof raw === 'number' && Number.isFinite(raw) && raw >= 20 && raw <= 100 ? raw : 45;
+		containerEl.style.setProperty('--tapestry-chapter-width', `${rem}rem`);
 	}
 
 
@@ -300,6 +314,7 @@ export default class TapestryPlugin extends Plugin {
 		const defaults: TapestrySettings = {
 			povColours: { ...DEFAULT_SETTINGS.povColours },
 			defaultPovColour: DEFAULT_SETTINGS.defaultPovColour,
+			chapterLineWidth: DEFAULT_SETTINGS.chapterLineWidth,
 			binderCollapsed: { ...DEFAULT_SETTINGS.binderCollapsed },
 		};
 		const saved = (await this.loadData()) as Partial<TapestrySettings> | null;

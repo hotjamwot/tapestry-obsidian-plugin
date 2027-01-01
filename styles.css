@@ -20,14 +20,26 @@ Binder and book map styles land with their views.
 	font-family: Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
 	font-size: 1.125em;
 }
-/* Wide writing column on chapters, without `cssclasses` per file.
-   NOTE: do not reference Minimal's --line-width-wide here: it is
-   calc(var(--line-width) + 12.5%) defined on body, and redefining
-   --line-width on the editor makes it circular and the editor falls
-   back to full pane width. A fixed rem measure avoids the chain. */
+/* Writing column on chapters, from the Tapestry setting
+   (--tapestry-chapter-width, set live in main.ts; 45rem default).
+   With Readable Line Length ON, Minimal sizes the editor from
+   --line-width / --content-line-width (NOT --file-line-width, which
+   only Obsidian's default theme reads — hence chapters went narrow
+   again once the core setting was restored). Redefine Minimal's
+   variables from the Tapestry variable on the editor views only.
+   NOTE: never reference --line-width-wide here: it is
+   calc(var(--line-width) + 12.5%) on body, and redefining
+   --line-width made it circular, stretching to full pane width. */
 .tapestry-chapter-font .markdown-source-view.mod-cm6,
 .tapestry-chapter-font .markdown-preview-view {
-	--file-line-width: 45rem;
+	--file-line-width: var(--tapestry-chapter-width, 45rem);
+	--line-width: var(--tapestry-chapter-width, 45rem);
+	--content-line-width: var(--tapestry-chapter-width, 45rem);
+	--content-margin: auto;
+	--content-margin-start: max(
+		calc(50% - var(--tapestry-chapter-width, 45rem) / 2),
+		calc(50% - var(--max-width, 88%) / 2)
+	);
 }
 /* Darker writing surface while a chapter is open ("Tapestry mode").
    A flat darkening of the editor background only; UI chrome keeps
